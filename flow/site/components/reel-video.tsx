@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowRight, Pause, Play, Volume2, VolumeX } from "lucide-react";
 
 const VIBES = ["Noir jazz", "Lo-fi at 2am", "Rain on glass", "First snow", "Fireflies", "Campfire", "Your own photo", "Your timer"];
 
@@ -10,6 +10,7 @@ const VIBES = ["Noir jazz", "Lo-fi at 2am", "Rain on glass", "First snow", "Fire
 export function ReelVideo() {
   const ref = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
   const userPaused = useRef(false);
 
   useEffect(() => {
@@ -36,6 +37,32 @@ export function ReelVideo() {
     else { userPaused.current = true; v.pause(); setPaused(true); }
   };
 
+  const toggleSound = () => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setMuted(v.muted);
+    if (v.muted) return;
+    // Hearing it from the start is nicer than joining mid-phrase.
+    v.currentTime = 0;
+    userPaused.current = false;
+    v.play().catch(() => {});
+    setPaused(false);
+    // Only one thing on the page makes sound at a time.
+    window.dispatchEvent(new CustomEvent("undercurrent:audio", { detail: "reel" }));
+  };
+
+  // Another demo started its sound: the reel goes quiet.
+  useEffect(() => {
+    const other = (e: Event) => {
+      if ((e as CustomEvent).detail === "reel" || !ref.current) return;
+      ref.current.muted = true;
+      setMuted(true);
+    };
+    window.addEventListener("undercurrent:audio", other);
+    return () => window.removeEventListener("undercurrent:audio", other);
+  }, []);
+
   return (
     <div className="flex flex-col items-center gap-6">
       <div className="relative w-full overflow-hidden rounded-3xl shadow-[0_30px_120px_-30px_rgba(226,180,106,0.35)] ring-1 ring-white/15">
@@ -51,7 +78,12 @@ export function ReelVideo() {
           className="block aspect-video w-full bg-ink"
         />
         {/* .glass sets position: relative, so an outer box places the button */}
-        <div className="absolute bottom-4 right-4">
+        <div className="absolute bottom-4 right-4 flex gap-2">
+          <button type="button" onClick={toggleSound} aria-label={muted ? "Turn sound on" : "Mute"} aria-pressed={!muted}
+            className="glass flex h-10 items-center gap-2 rounded-full px-4 text-sm text-white hover:bg-white/15">
+            {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4 text-warm" />}
+            {muted ? "Sound on" : "Sound"}
+          </button>
           <button type="button" onClick={toggle} aria-label={paused ? "Play video" : "Pause video"}
             className="glass flex size-10 items-center justify-center rounded-full text-white hover:bg-white/15">
             {paused ? <Play className="size-4 fill-current" /> : <Pause className="size-4 fill-current" />}
