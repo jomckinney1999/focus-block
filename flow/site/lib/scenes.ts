@@ -1,14 +1,18 @@
 /**
- * Live, generative backdrops for the focus room. One fragment shader, six scenes (SCENE uniform).
+ * Backdrops for the focus room: illustrated living scenes (components/living-scene.tsx) and
+ * generative ones drawn by one fragment shader (SCENE uniform = the scene's `shader` index).
  * Everything is procedural: no images, no video, nothing to download.
  */
 export const SCENES = [
-  { id: "deep", name: "Deep Work", line: "Flowing lines. Bach.", track: "prelude" },
-  { id: "noir", name: "Noir Night", line: "Rain on the window. Jazz.", track: "noir" },
-  { id: "dusk", name: "Lo-fi Dusk", line: "Sunset hills. Lo-fi beats.", track: "lofi" },
-  { id: "rain", name: "Rainy Desk", line: "Grey rain. Soft piano.", track: "rain" },
-  { id: "ocean", name: "Ocean", line: "Sunlit water. Slow swells.", track: "waves" },
-  { id: "fire", name: "Fireside", line: "Rising embers. A warm fire.", track: "hearth" },
+  { id: "rooftop", name: "Rooftop Noir", line: "Rain over the city. Noir jazz.", track: "noir", kind: "living", shader: -1 },
+  { id: "office", name: "Night Office", line: "Neon through the blinds.", track: "noir", kind: "living", shader: -1 },
+  { id: "commit", name: "Late Commit", line: "Lo-fi beats. A sleeping cat.", track: "lofi", kind: "living", shader: -1 },
+  { id: "deep", name: "Deep Work", line: "Flowing lines. Bach.", track: "prelude", kind: "shader", shader: 0 },
+  { id: "noir", name: "Noir Night", line: "Rain on the window. Jazz.", track: "noir", kind: "shader", shader: 1 },
+  { id: "dusk", name: "Lo-fi Dusk", line: "Sunset hills. Lo-fi beats.", track: "lofi", kind: "shader", shader: 2 },
+  { id: "rain", name: "Rainy Desk", line: "Grey rain. Soft piano.", track: "rain", kind: "shader", shader: 3 },
+  { id: "ocean", name: "Ocean", line: "Sunlit water. Slow swells.", track: "waves", kind: "shader", shader: 4 },
+  { id: "fire", name: "Fireside", line: "Rising embers. A warm fire.", track: "hearth", kind: "shader", shader: 5 },
 ] as const;
 
 export type SceneId = (typeof SCENES)[number]["id"];

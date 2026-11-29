@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft, Pause, Play, RotateCcw, Settings2, Maximize2, Minimize2, Volume2, VolumeX,
-  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, X, Music2, Keyboard, type LucideIcon,
+  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, X, Music2, Keyboard, Building2, LampDesk, CodeXml, type LucideIcon,
 } from "lucide-react";
 import { SceneCanvas } from "@/components/scene-canvas";
+import { LivingScene, type LivingId } from "@/components/living-scene";
+import { Particles } from "@/components/particles";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { toSpotifyUri, loadSpotifyApi, type SpotifyController } from "@/lib/spotify";
 import {
@@ -15,15 +17,15 @@ import {
   LibraryFullError, MAX_BACKGROUNDS, type Look, type SavedBg,
 } from "@/lib/bg-library";
 import {
-  DEFAULTS, loadSettings, saveSettings, listSetups, addSetup, removeSetup, timerOf,
-  type Settings, type Setup, type Source,
+  DEFAULTS, loadSettings, saveSettings, listSetups, addSetup, removeSetup, timerOf, FX_OFF, FX_PICTURE, fxKey,
+  type Fx, type Settings, type Setup, type Source, type VIBES,
 } from "@/lib/focus-settings";
 import { TimerPanel, BackgroundPanel } from "@/components/focus-panels";
 import { cn } from "@/lib/utils";
 
 type Phase = "focus" | "short" | "long";
 const PHASE_LABEL: Record<Phase, string> = { focus: "Focus", short: "Short break", long: "Long break" };
-const ICONS: Record<SceneId, LucideIcon> = { deep: Sparkles, noir: Moon, dusk: Sunset, rain: CloudRain, ocean: Waves, fire: Flame };
+const ICONS: Record<SceneId, LucideIcon> = { rooftop: Building2, office: LampDesk, commit: CodeXml, deep: Sparkles, noir: Moon, dusk: Sunset, rain: CloudRain, ocean: Waves, fire: Flame };
 const TRACKS = [
   ["prelude", "Bach"], ["ground", "Baroque"], ["noir", "Noir jazz"], ["lofi", "Lo-fi"], ["drift", "Piano"],
   ["tide", "Ambient"], ["rain", "Rain"], ["waves", "Waves"], ["hearth", "Fire"], ["brown", "Brown noise"],
@@ -58,7 +60,7 @@ const fmtLong = (ms: number) => {
 };
 const SHORTCUTS: Array<[string, string]> = [
   ["Space", "Start or pause"], ["R", "Reset the timer"], ["F", "Full screen"], ["M", "Mute"],
-  ["S", "Timer settings"], ["B", "Background"], ["1 – 6", "Switch mood"], ["Esc", "Close or go back"], ["?", "These shortcuts"],
+  ["S", "Timer settings"], ["B", "Background"], ["1 – 9", "Switch mood"], ["Esc", "Close or go back"], ["?", "These shortcuts"],
 ];
 const CLOCK_SIZE = { s: "text-[clamp(3.5rem,12vw,7rem)]", m: "text-[clamp(5rem,18vw,11rem)]", l: "text-[clamp(6rem,24vw,15rem)]" } as const;
 const CLOCK_FONT = {
@@ -532,6 +534,21 @@ export function FocusRoom() {
   };
   const setLook = (look: Look) => { if (active) setLibrary(updateBackground(active.id, { look })); };
 
+  // What brings the current background to life (motion, particles, film), remembered per background.
+  const fxK = scene === null ? "" : fxKey(active ? active.id : "", SCENES[scene].id);
+  const fx: Fx = settings.fx[fxK] ?? (active ? FX_PICTURE : FX_OFF);
+  const setFx = (patch: Partial<Fx>) => { if (fxK) update({ fx: { ...settings.fx, [fxK]: { ...fx, ...patch } } }); };
+  const applyVibe = (v: (typeof VIBES)[number]) => {
+    setFx(v.fx);
+    if (v.track && settings.source === "undercurrent") pickTrack(v.track);
+  };
+  const mainRef = useRef<HTMLElement>(null);
+  const onParallax = (e: ReactPointerEvent) => {
+    if (fx.motion !== "parallax" || !mainRef.current) return;
+    mainRef.current.style.setProperty("--px", ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
+    mainRef.current.style.setProperty("--py", ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+  };
+
   // Timer lengths: a change to the phase you're on resets its clock if it isn't running.
   const setDurations = (patch: Partial<Settings>) => {
     update(patch);
@@ -544,15 +561,16 @@ export function FocusRoom() {
     if (scene === null) return;
     setSetups(addSetup({
       name, mood: SCENES[scene].id, bgId: settings.bgId, track, source: settings.source,
-      timer: timerOf(settings), clockSize: settings.clockSize, clockFont: settings.clockFont,
+      timer: timerOf(settings), clockSize: settings.clockSize, clockFont: settings.clockFont, fx,
     }));
   };
   const applySetup = (st: Setup) => {
     const i = SCENES.findIndex((sc) => sc.id === st.mood);
     if (i < 0) return;
+    const bgId = library.some((b) => b.id === st.bgId) ? st.bgId : "";
     update({
-      ...st.timer, clockSize: st.clockSize, clockFont: st.clockFont, source: st.source,
-      bgId: library.some((b) => b.id === st.bgId) ? st.bgId : "",
+      ...st.timer, clockSize: st.clockSize, clockFont: st.clockFont, source: st.source, bgId,
+      ...(st.fx ? { fx: { ...settings.fx, [fxKey(bgId, st.mood)]: st.fx } } : {}),
     });
     if (scene === null) enter(i);
     else { window.history.replaceState({ mood: st.mood }, "", `?mood=${st.mood}`); openMood(i); }
@@ -585,7 +603,7 @@ export function FocusRoom() {
         else if (new URLSearchParams(window.location.search).get("mood")) leave();
         return;
       }
-      if (/^[1-6]$/.test(key)) {
+      if (/^[1-9]$/.test(key)) {
         const i = Number(key) - 1;
         if (scene === null) enter(i);
         else { window.history.replaceState({ mood: SCENES[i].id }, "", `?mood=${SCENES[i].id}`); openMood(i); }
@@ -733,17 +751,25 @@ export function FocusRoom() {
   const s = SCENES[scene];
   const progress = 1 - remaining / durationOf(phase);
   const custom = !!active && !!bgSrc;
-  const blurStyle = active?.look.blur ? { filter: `blur(${active.look.blur}px)`, transform: "scale(1.08)" } : undefined;
+  const motionClass = fx.motion === "drift" ? "fx-drift" : fx.motion === "breathe" ? "fx-breathe" : "";
+  const blurStyle: CSSProperties = {
+    ...(active?.look.blur ? { filter: `blur(${active.look.blur}px)` } : {}),
+    ...(fx.motion === "parallax"
+      ? { transform: "scale(1.1) translate(calc(var(--px, 0) * -1.6%), calc(var(--py, 0) * -1.6%))", transition: "transform 0.9s cubic-bezier(.2,.7,.2,1)" }
+      : fx.motion === "still" && active?.look.blur ? { transform: "scale(1.08)" } : {}),
+  };
 
   return (
-    <main className={cn("relative h-dvh overflow-clip bg-ink text-fog", idle && "cursor-none")}>
-      {!custom && <SceneCanvas scene={scene} className="absolute inset-0" />}
+    <main ref={mainRef} onPointerMove={onParallax} className={cn("relative h-dvh overflow-clip bg-ink text-fog", idle && "cursor-none")}>
+      {!custom && (s.kind === "living"
+        ? <LivingScene id={s.id as LivingId} />
+        : <SceneCanvas scene={s.shader} className="absolute inset-0" />)}
       {custom && active.kind === "image" && (
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied file or URL, not in next.config remotePatterns
-        <img src={bgSrc} alt="" style={blurStyle} className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
+        <img src={bgSrc} alt="" style={blurStyle} className={cn("absolute inset-0 h-full w-full object-cover", motionClass)} onError={() => setBgError("That background couldn't be loaded.")} />
       )}
       {custom && active.kind === "video" && (
-        <video src={bgSrc} style={blurStyle} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
+        <video src={bgSrc} style={blurStyle} autoPlay muted loop playsInline className={cn("absolute inset-0 h-full w-full object-cover", motionClass)} onError={() => setBgError("That background couldn't be loaded.")} />
       )}
       {custom ? (
         <>
@@ -756,6 +782,9 @@ export function FocusRoom() {
       ) : (
         <div className="absolute inset-0 bg-black/25" aria-hidden />
       )}
+      {fx.particles !== "none" && <Particles kind={fx.particles} amount={fx.amount} className="pointer-events-none absolute inset-0 h-full w-full" />}
+      {fx.leak && <div className="fx-leak pointer-events-none absolute inset-0" aria-hidden />}
+      {fx.grain && <div className="fx-grain pointer-events-none absolute inset-0" aria-hidden />}
 
       <header className={cn("absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0")}>
         <button type="button" onClick={leave} className="glass flex items-center gap-2 rounded-full px-4 py-2.5 text-sm text-white hover:bg-white/15">
@@ -835,7 +864,7 @@ export function FocusRoom() {
           onApplySetup={applySetup} onSaveSetup={saveSetup} onRemoveSetup={(id) => setSetups(removeSetup(id))} onClose={() => setPanel(null)} />
       )}
       {panel === "background" && (
-        <BackgroundPanel sceneId={s.id} sceneName={s.name} library={library} active={active} busy={bgBusy} error={bgError}
+        <BackgroundPanel sceneId={s.id} sceneName={s.name} library={library} active={active} busy={bgBusy} error={bgError} fx={fx} onFx={setFx} onVibe={applyVibe}
           onUpload={chooseBgFile} onUrl={chooseBgUrl} onPick={pickBg} onRemove={removeBg} onLook={setLook} onClose={() => setPanel(null)} />
       )}
 

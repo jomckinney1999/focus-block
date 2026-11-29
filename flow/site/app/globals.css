@@ -68,3 +68,75 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
   12%, 75% { opacity: 1; transform: none; }
   100% { opacity: 0; }
 }
+
+/* ------------------------------------------------------------------ living scenes (focus room only) */
+.lv [class*="lv-"] { transform-box: fill-box; }
+.lv-drift { animation: lv-drift 140s ease-in-out infinite alternate; }
+.lv-sweep { transform-origin: 50% 100%; animation: lv-sweep 23s ease-in-out infinite alternate; }
+.lv-flash { opacity: 0; animation: lv-flash 19s linear infinite; }
+.lv-win { animation: lv-win 14s steps(1) infinite; }
+.lv-beacon { animation: lv-beacon 2.4s ease-in-out infinite; }
+.lv-neon { animation: lv-neon 9s linear infinite; }
+.lv-smoke { transform-origin: 50% 50%; animation: lv-smoke 11s ease-out infinite; }
+.lv-coat { transform-origin: 50% 0%; animation: lv-coat 6s ease-in-out infinite; }
+.lv-fan { transform-origin: 50% 50%; animation: lv-spin 3.2s linear infinite; }
+.lv-tick { transform-origin: 50% 100%; animation: lv-spin 60s steps(60) infinite; }
+.lv-swing { transform-origin: 50% 0%; animation: lv-swing 1s ease-in-out infinite alternate; }
+.lv-steam { opacity: 0; animation: lv-steam 4.2s ease-out infinite; }
+.lv-breathe { animation: lv-breathe 4.8s ease-in-out infinite alternate; }
+.lv-twinkle { animation: lv-twinkle 3s ease-in-out infinite alternate; }
+.lv-train { animation: lv-train 34s linear infinite; }
+.lv-scroll { animation: lv-scroll 70s linear infinite; }
+.lv-cursor { animation: lv-cursor 1.1s steps(1) infinite; }
+.lv-bulb { animation: lv-twinkle 2.6s ease-in-out infinite alternate; }
+.lv-sway { transform-origin: 50% 100%; animation: lv-sway 7s ease-in-out infinite alternate; }
+.lv-catbreathe { transform-origin: 50% 100%; animation: lv-catbreathe 3.4s ease-in-out infinite alternate; }
+.lv-tail { transform-origin: 100% 50%; animation: lv-tail 8s ease-in-out infinite; }
+.lv-type { animation: lv-type .23s ease-in-out infinite alternate; }
+.lv-bob { transform-origin: 50% 100%; animation: lv-bob .86s ease-in-out infinite alternate; }
+
+@keyframes lv-drift { from { transform: translateX(0); } to { transform: translateX(-320px); } }
+@keyframes lv-sweep { from { transform: rotate(-17deg); } to { transform: rotate(15deg); } }
+@keyframes lv-flash { 0%, 100% { opacity: 0; } 0.5% { opacity: 1; } 1% { opacity: .1; } 1.6% { opacity: .8; } 3% { opacity: 0; } }
+@keyframes lv-win { 0%, 62% { opacity: 1; } 63%, 100% { opacity: 0; } }
+@keyframes lv-beacon { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+@keyframes lv-neon { 0%, 17%, 19.5%, 21%, 63%, 64.5%, 100% { opacity: 1; } 18%, 20.5% { opacity: .3; } 64% { opacity: .5; } }
+@keyframes lv-smoke { 0% { transform: translate(0, 0) scale(.5); opacity: 0; } 12% { opacity: .9; } 100% { transform: translate(90px, -220px) scale(2.8); opacity: 0; } }
+@keyframes lv-coat { 0%, 100% { transform: skewX(0); } 30% { transform: skewX(-5deg); } 55% { transform: skewX(-9deg); } 75% { transform: skewX(-3deg); } }
+@keyframes lv-spin { to { transform: rotate(360deg); } }
+@keyframes lv-swing { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@keyframes lv-steam { 0% { transform: translateY(6px) scaleX(.8); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-46px) scaleX(1.3); opacity: 0; } }
+@keyframes lv-breathe { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@keyframes lv-twinkle { from { opacity: .2; } to { opacity: 1; } }
+@keyframes lv-train { 0% { transform: translateX(0); } 55%, 100% { transform: translateX(1300px); } }
+@keyframes lv-scroll { from { transform: translateY(0); } to { transform: translateY(calc(var(--lv-h) * -1)); } }
+@keyframes lv-cursor { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+@keyframes lv-sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes lv-catbreathe { from { transform: scaleY(1); } to { transform: scaleY(1.05); } }
+@keyframes lv-tail { 0%, 78%, 100% { transform: rotate(0); } 84% { transform: rotate(-22deg); } 90% { transform: rotate(8deg); } 95% { transform: rotate(-4deg); } }
+@keyframes lv-type { from { transform: translateY(0); } to { transform: translateY(2.5px); } }
+@keyframes lv-bob { from { transform: rotate(-1.6deg); } to { transform: rotate(2deg); } }
+
+/* Bringing a still picture to life */
+.fx-drift { animation: fx-drift 50s ease-in-out infinite alternate; }
+.fx-breathe { animation: fx-breathe 11s ease-in-out infinite alternate; }
+@keyframes fx-drift { from { transform: scale(1.06) translate(-1.6%, -1%); } to { transform: scale(1.17) translate(1.6%, 1.2%); } }
+@keyframes fx-breathe { from { transform: scale(1.04); } to { transform: scale(1.1); } }
+.fx-grain {
+  opacity: .14; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: fx-grain .5s steps(4) infinite;
+}
+@keyframes fx-grain { 0% { background-position: 0 0; } 25% { background-position: -40px 30px; } 50% { background-position: 50px -20px; } 75% { background-position: -20px -60px; } 100% { background-position: 0 0; } }
+.fx-leak {
+  mix-blend-mode: screen; opacity: .5;
+  background:
+    radial-gradient(40% 55% at 12% 20%, rgba(255, 150, 80, .45), transparent 70%),
+    radial-gradient(35% 45% at 92% 85%, rgba(255, 90, 140, .3), transparent 70%);
+  animation: fx-leak 16s ease-in-out infinite alternate;
+}
+@keyframes fx-leak { from { transform: translate(-3%, -2%) scale(1); opacity: .3; } to { transform: translate(4%, 3%) scale(1.12); opacity: .6; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lv *, .fx-drift, .fx-breathe, .fx-grain, .fx-leak { animation: none !important; }
+}

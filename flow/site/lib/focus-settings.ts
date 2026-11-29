@@ -1,10 +1,30 @@
 /** Focus room settings, timer templates and saved setups. All kept in this browser only. */
 import type { SceneId } from "@/lib/scenes";
+import type { ParticleKind } from "@/components/particles";
 
 export type Source = "undercurrent" | "spotify";
 export type BreakMusic = "soft" | "full" | "off";
 export type ClockSize = "s" | "m" | "l";
 export type ClockFont = "display" | "mono" | "light";
+
+/** What brings a background to life: camera motion, particles, film touches. */
+export type Motion = "still" | "drift" | "breathe" | "parallax";
+export type Fx = { motion: Motion; particles: ParticleKind | "none"; amount: number; grain: boolean; leak: boolean };
+export const FX_OFF: Fx = { motion: "still", particles: "none", amount: 0.5, grain: false, leak: false };
+/** Your own pictures drift gently by default, so a still never feels frozen. */
+export const FX_PICTURE: Fx = { ...FX_OFF, motion: "drift" };
+export const fxKey = (bgId: string, sceneId: SceneId) => (bgId ? `bg:${bgId}` : `scene:${sceneId}`);
+
+export const VIBES: Array<{ id: string; name: string; fx: Partial<Fx>; track: string }> = [
+  { id: "rainy", name: "Rainy night", fx: { particles: "glass", grain: true, leak: false }, track: "rain" },
+  { id: "noir", name: "Noir", fx: { particles: "rain", grain: true, leak: false }, track: "noir" },
+  { id: "sunbeam", name: "Sunbeam", fx: { particles: "dust", grain: true, leak: true }, track: "lofi" },
+  { id: "snow", name: "First snow", fx: { particles: "snow", grain: false, leak: false }, track: "drift" },
+  { id: "summer", name: "Summer night", fx: { particles: "fireflies", grain: false, leak: false }, track: "tide" },
+  { id: "campfire", name: "Campfire", fx: { particles: "embers", grain: true, leak: true }, track: "hearth" },
+  { id: "stars", name: "Stargazing", fx: { particles: "stars", grain: false, leak: false }, track: "tide" },
+  { id: "clear", name: "Just the picture", fx: { particles: "none", grain: false, leak: false }, track: "" },
+];
 
 export type Timer = {
   focus: number; short: number; long: number; every: number;
@@ -16,13 +36,14 @@ export type Settings = Timer & {
   dailyGoal: number; // focus sessions a day; 0 = off
   volume: number; source: Source; spotify: string; pauseSpotifyOnBreak: boolean;
   bgId: string; // "" = the mood's own scene
+  fx: Record<string, Fx>; // per background, keyed by fxKey()
 };
 
 export const DEFAULTS: Settings = {
   focus: 25, short: 5, long: 15, every: 4, autoBreak: true, autoFocus: true,
   chime: true, breakMusic: "soft",
   clockSize: "m", clockFont: "display", showProgress: true, dailyGoal: 0,
-  volume: 0.6, source: "undercurrent", spotify: "", pauseSpotifyOnBreak: true, bgId: "",
+  volume: 0.6, source: "undercurrent", spotify: "", pauseSpotifyOnBreak: true, bgId: "", fx: {},
 };
 
 export const LIMITS = { focus: [1, 180], short: [1, 60], long: [1, 90], every: [2, 8], dailyGoal: [0, 16] } as const;
@@ -59,7 +80,7 @@ export function saveSettings(s: Settings) {
 
 export type Setup = {
   id: string; name: string; mood: SceneId; bgId: string; track: string; source: Source;
-  timer: Timer; clockSize: ClockSize; clockFont: ClockFont; added: number;
+  timer: Timer; clockSize: ClockSize; clockFont: ClockFont; added: number; fx?: Fx;
 };
 const SETUPS = "undercurrent.setups";
 
