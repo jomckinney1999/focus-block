@@ -5,33 +5,29 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft, Pause, Play, RotateCcw, Settings2, Maximize2, Minimize2, Volume2, VolumeX,
-  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, Link2, X, Music2, Keyboard, type LucideIcon,
+  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, X, Music2, Keyboard, type LucideIcon,
 } from "lucide-react";
 import { SceneCanvas } from "@/components/scene-canvas";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { toSpotifyUri, loadSpotifyApi, type SpotifyController } from "@/lib/spotify";
-import { saveBackgroundFile, loadBackgroundFile, clearBackgroundFile } from "@/lib/bg-store";
+import {
+  addFile, addUrl, backgroundSrc, listBackgrounds, migrateLegacy, removeBackground, updateBackground,
+  LibraryFullError, MAX_BACKGROUNDS, type Look, type SavedBg,
+} from "@/lib/bg-library";
+import {
+  DEFAULTS, loadSettings, saveSettings, listSetups, addSetup, removeSetup, timerOf,
+  type Settings, type Setup, type Source,
+} from "@/lib/focus-settings";
+import { TimerPanel, BackgroundPanel } from "@/components/focus-panels";
 import { cn } from "@/lib/utils";
 
 type Phase = "focus" | "short" | "long";
-type Source = "undercurrent" | "spotify";
-type Bg = { kind: "scene" } | { kind: "image" | "video"; url: string; fromFile: boolean };
-type Settings = {
-  focus: number; short: number; long: number; every: number; autoNext: boolean; volume: number;
-  source: Source; spotify: string; pauseSpotifyOnBreak: boolean; bgUrl: string;
-};
-
-const DEFAULTS: Settings = {
-  focus: 25, short: 5, long: 15, every: 4, autoNext: true, volume: 0.6,
-  source: "undercurrent", spotify: "", pauseSpotifyOnBreak: true, bgUrl: "",
-};
 const PHASE_LABEL: Record<Phase, string> = { focus: "Focus", short: "Short break", long: "Long break" };
 const ICONS: Record<SceneId, LucideIcon> = { deep: Sparkles, noir: Moon, dusk: Sunset, rain: CloudRain, ocean: Waves, fire: Flame };
 const TRACKS = [
   ["prelude", "Bach"], ["ground", "Baroque"], ["noir", "Noir jazz"], ["lofi", "Lo-fi"], ["drift", "Piano"],
   ["tide", "Ambient"], ["rain", "Rain"], ["waves", "Waves"], ["hearth", "Fire"], ["brown", "Brown noise"],
 ] as const;
-const STORE = "undercurrent.focus";
 const SESSION = "undercurrent.session"; // where you left off
 const STATS = "undercurrent.stats"; // focus minutes per day, this device only
 
@@ -64,14 +60,12 @@ const SHORTCUTS: Array<[string, string]> = [
   ["Space", "Start or pause"], ["R", "Reset the timer"], ["F", "Full screen"], ["M", "Mute"],
   ["S", "Timer settings"], ["B", "Background"], ["1 – 6", "Switch mood"], ["Esc", "Close or go back"], ["?", "These shortcuts"],
 ];
-const isVideo = (s: string) => /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(s);
-
-function load(): Settings {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE) || "{}") }; } catch { return DEFAULTS; }
-}
-function save(s: Settings) {
-  try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* private mode: settings just won't persist */ }
-}
+const CLOCK_SIZE = { s: "text-[clamp(3.5rem,12vw,7rem)]", m: "text-[clamp(5rem,18vw,11rem)]", l: "text-[clamp(6rem,24vw,15rem)]" } as const;
+const CLOCK_FONT = {
+  display: "font-display font-bold tracking-tight",
+  light: "font-sans font-extralight tracking-tight",
+  mono: "font-mono font-medium tracking-tighter",
+} as const;
 const fmt = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -127,11 +121,13 @@ export function FocusRoom() {
   const [muted, setMuted] = useState(false);
   const [panel, setPanel] = useState<null | "settings" | "background">(null);
   const [full, setFull] = useState(false);
-  const [bg, setBg] = useState<Bg>({ kind: "scene" });
+  const [library, setLibrary] = useState<SavedBg[]>([]);
+  const [bgSrc, setBgSrc] = useState<string | null>(null);
+  const [bgBusy, setBgBusy] = useState(false);
+  const [setups, setSetups] = useState<Setup[]>([]);
   const [spotifyInput, setSpotifyInput] = useState("");
   const [spotifyError, setSpotifyError] = useState("");
   const [spotifyReady, setSpotifyReady] = useState(false);
-  const [bgUrlInput, setBgUrlInput] = useState("");
   const [bgError, setBgError] = useState("");
   const [idle, setIdle] = useState(false);
   const [help, setHelp] = useState(false);
@@ -145,27 +141,52 @@ export function FocusRoom() {
   const spotifyStarted = useRef(false);
   const endRef = useRef(0);
 
-  // Settings and a saved background live in this browser only.
+  const update = useCallback((patch: Partial<Settings>) => {
+    setSettings((prev) => {
+      const s = { ...prev, ...patch };
+      saveSettings(s);
+      return s;
+    });
+  }, []);
+
+  // Settings, saved backgrounds and setups live in this browser only.
   useEffect(() => {
-    const s = load();
+    const { settings: s, legacyBgUrl } = loadSettings();
     /* eslint-disable react-hooks/set-state-in-effect -- reads browser storage once after mount */
     setSettings(s);
     setRemaining(s.focus * 60_000);
     setSpotifyInput(s.spotify);
+    setLibrary(listBackgrounds());
+    setSetups(listSetups());
     /* eslint-enable react-hooks/set-state-in-effect */
-    if (s.bgUrl) setBg({ kind: isVideo(s.bgUrl) ? "video" : "image", url: s.bgUrl, fromFile: false });
-    else loadBackgroundFile().then((file) => {
-      if (file) setBg({ kind: file.type.startsWith("video") ? "video" : "image", url: URL.createObjectURL(file), fromFile: true });
+    // A background saved by the old one-picture version moves into the library.
+    migrateLegacy(legacyBgUrl).then((id) => {
+      if (!id) return;
+      setLibrary(listBackgrounds());
+      update({ bgId: id });
     });
-  }, []);
+  }, [update]);
 
-  const update = useCallback((patch: Partial<Settings>) => {
-    setSettings((prev) => {
-      const s = { ...prev, ...patch };
-      save(s);
-      return s;
+  // The chosen background's file (or link). Only re-read when the choice changes, not when its look does.
+  const active = library.find((b) => b.id === settings.bgId);
+  const activeId = active?.id ?? "";
+  const activeUrl = active?.url;
+  useEffect(() => {
+    if (!activeId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no custom background chosen
+      setBgSrc(null);
+      return;
+    }
+    let src: string | null = null;
+    let cancelled = false;
+    backgroundSrc(activeId, activeUrl).then((u) => {
+      if (cancelled) { if (u && !activeUrl) URL.revokeObjectURL(u); return; }
+      src = u;
+      setBgSrc(u);
+      if (!u) setBgError("That background isn't saved on this device any more.");
     });
-  }, []);
+    return () => { cancelled = true; if (src && !activeUrl) URL.revokeObjectURL(src); };
+  }, [activeId, activeUrl]);
 
   // ------------------------------------------------------------------ music
 
@@ -174,8 +195,9 @@ export function FocusRoom() {
     if (!a) return;
     // Undercurrent's own music: full in focus, softer on breaks, resting when paused. Silent if Spotify is the source.
     const on = settings.source === "undercurrent" && isRunning;
-    a.setLevel(!on ? -48 : p === "focus" ? 0 : -10, ramp);
-  }, [settings.source]);
+    const onBreak = settings.breakMusic === "off" ? -48 : settings.breakMusic === "full" ? 0 : -10;
+    a.setLevel(!on ? -48 : p === "focus" ? 0 : onBreak, ramp);
+  }, [settings.source, settings.breakMusic]);
 
   const spotifyFollow = useCallback((p: Phase, isRunning: boolean) => {
     const c = spotifyRef.current;
@@ -260,19 +282,19 @@ export function FocusRoom() {
       if (phase === "focus") {
         const n = done + 1;
         setDone(n);
-        chime(ctx, false);
+        if (settings.chime) chime(ctx, false);
         const t = addFocus(durationOf("focus"));
         setToday(t);
         setCelebrate(t);
         setTimeout(() => setCelebrate(null), 5200);
-        goTo(n % settings.every === 0 ? "long" : "short", settings.autoNext);
+        goTo(n % settings.every === 0 ? "long" : "short", settings.autoBreak);
       } else {
-        chime(ctx, true);
-        goTo("focus", settings.autoNext);
+        if (settings.chime) chime(ctx, true);
+        goTo("focus", settings.autoFocus);
       }
     }, 250);
     return () => clearInterval(id);
-  }, [running, phase, done, settings.every, settings.autoNext, goTo, durationOf]);
+  }, [running, phase, done, settings.every, settings.autoBreak, settings.autoFocus, settings.chime, goTo, durationOf]);
 
   useEffect(() => {
     document.title = scene === null ? "Focus room · Undercurrent" : `${fmt(remaining)} · ${PHASE_LABEL[phase]}`;
@@ -469,7 +491,7 @@ export function FocusRoom() {
     update({ source });
     // Swap immediately if a session is running.
     const a = audioRef.current;
-    if (a) a.setLevel(source === "undercurrent" && running ? (phase === "focus" ? 0 : -10) : -48, 1500);
+    if (a) a.setLevel(source === "undercurrent" && running ? (phase === "focus" || settings.breakMusic === "full" ? 0 : settings.breakMusic === "off" ? -48 : -10) : -48, 1500);
   };
   const connectSpotify = () => {
     const uri = toSpotifyUri(spotifyInput);
@@ -480,28 +502,63 @@ export function FocusRoom() {
     setSpotifyError("");
     update({ spotify: spotifyInput.trim(), source: "spotify" });
   };
-  const chooseBgFile = async (file: File | undefined) => {
+  // Backgrounds: every one you add is saved, with a dim worked out so the timer stays readable on it.
+  const addBackground = async (make: () => Promise<{ item: SavedBg; list: SavedBg[] }>, failure: string) => {
+    setBgError("");
+    setBgBusy(true);
+    try {
+      const { item, list } = await make();
+      setLibrary(list);
+      update({ bgId: item.id });
+    } catch (e) {
+      setBgError(e instanceof LibraryFullError ? `You've saved ${MAX_BACKGROUNDS} backgrounds. Remove one to add another.` : failure);
+    } finally {
+      setBgBusy(false);
+    }
+  };
+  const chooseBgFile = (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) { setBgError("Choose an image or a video file."); return; }
-    setBgError("");
-    if (bg.kind !== "scene" && bg.fromFile) URL.revokeObjectURL(bg.url);
-    await saveBackgroundFile(file);
-    update({ bgUrl: "" });
-    setBg({ kind: file.type.startsWith("video") ? "video" : "image", url: URL.createObjectURL(file), fromFile: true });
+    if (!/^(image|video)\//.test(file.type)) { setBgError("Choose an image or a video file."); return; }
+    addBackground(() => addFile(file, file.name), "Couldn't save that file. It may be too big for this browser's storage.");
   };
-  const chooseBgUrl = () => {
-    const url = bgUrlInput.trim();
+  const chooseBgUrl = (url: string) => {
     if (!/^https:\/\//i.test(url)) { setBgError("Use an https:// link to an image or video file."); return; }
-    setBgError("");
-    clearBackgroundFile();
-    update({ bgUrl: url });
-    setBg({ kind: isVideo(url) ? "video" : "image", url, fromFile: false });
+    addBackground(() => addUrl(url), "Couldn't save that link.");
   };
-  const useScene = () => {
-    if (bg.kind !== "scene" && bg.fromFile) URL.revokeObjectURL(bg.url);
-    clearBackgroundFile();
-    update({ bgUrl: "" });
-    setBg({ kind: "scene" });
+  const pickBg = (id: string) => { setBgError(""); update({ bgId: id }); };
+  const removeBg = async (id: string) => {
+    setLibrary(await removeBackground(id));
+    if (settings.bgId === id) update({ bgId: "" });
+  };
+  const setLook = (look: Look) => { if (active) setLibrary(updateBackground(active.id, { look })); };
+
+  // Timer lengths: a change to the phase you're on resets its clock if it isn't running.
+  const setDurations = (patch: Partial<Settings>) => {
+    update(patch);
+    const m = patch[phase];
+    if (!running && typeof m === "number") setRemaining(m * 60_000);
+  };
+
+  // Setups: a mood, background, music and timer saved together.
+  const saveSetup = (name: string) => {
+    if (scene === null) return;
+    setSetups(addSetup({
+      name, mood: SCENES[scene].id, bgId: settings.bgId, track, source: settings.source,
+      timer: timerOf(settings), clockSize: settings.clockSize, clockFont: settings.clockFont,
+    }));
+  };
+  const applySetup = (st: Setup) => {
+    const i = SCENES.findIndex((sc) => sc.id === st.mood);
+    if (i < 0) return;
+    update({
+      ...st.timer, clockSize: st.clockSize, clockFont: st.clockFont, source: st.source,
+      bgId: library.some((b) => b.id === st.bgId) ? st.bgId : "",
+    });
+    if (scene === null) enter(i);
+    else { window.history.replaceState({ mood: st.mood }, "", `?mood=${st.mood}`); openMood(i); }
+    pickTrack(st.track);
+    if (!running) { setPhase("focus"); setRemaining(st.timer.focus * 60_000); }
+    setPanel(null);
   };
   const toggleFull = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -580,7 +637,35 @@ export function FocusRoom() {
           </Link>
           <span className="font-mono text-xs uppercase tracking-[0.25em] text-sea">Focus room</span>
         </header>
-        {(resumeOffer || today.ms > 0) && (
+        {setups.length > 0 && (
+          <section className="mx-auto mb-6 max-w-6xl" aria-label="Your setups">
+            <p className="mb-3 text-xs uppercase tracking-[0.2em] text-sea">Your setups</p>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {setups.map((st) => {
+                const b = library.find((x) => x.id === st.bgId);
+                const img = b?.thumb || (b?.kind === "image" && b.url) || `/scenes/${st.mood}.jpg`;
+                return (
+                  <div key={st.id} className="group relative h-28 w-56 shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/10 transition hover:ring-white/40">
+                    <button type="button" onClick={() => applySetup(st)} aria-label={`Start ${st.name}`} className="absolute inset-0 text-left">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- local thumbnail or the user's own link */}
+                      <img src={img} alt="" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                      <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                      <span className="absolute inset-x-3 bottom-2.5">
+                        <span className="block truncate font-display font-semibold text-white">{st.name}</span>
+                        <span className="text-xs text-white/70">{SCENES.find((sc) => sc.id === st.mood)?.name} · {st.timer.focus} / {st.timer.short} min</span>
+                      </span>
+                    </button>
+                    <button type="button" onClick={() => setSetups(removeSetup(st.id))} aria-label={`Delete ${st.name}`}
+                      className="absolute right-2 top-2 rounded-full bg-black/60 p-1 text-white/80 opacity-0 transition hover:text-white focus:opacity-100 group-hover:opacity-100">
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        {(resumeOffer || today.ms > 0 || settings.dailyGoal > 0) && (
           <div className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-between gap-3">
             {resumeOffer ? (
               <div className="glass flex flex-1 flex-wrap items-center gap-4 rounded-2xl px-5 py-3">
@@ -599,8 +684,13 @@ export function FocusRoom() {
                 </button>
               </div>
             ) : <span />}
-            {today.ms > 0 && (
-              <p className="text-sm text-mist">Today: <span className="text-fog">{fmtLong(today.ms)}</span> focused · {today.sessions} {today.sessions === 1 ? "session" : "sessions"}</p>
+            {(today.ms > 0 || settings.dailyGoal > 0) && (
+              <p className="text-sm text-mist">
+                Today: <span className="text-fog">{fmtLong(today.ms)}</span> focused ·{" "}
+                {settings.dailyGoal > 0
+                  ? <>{today.sessions} of {settings.dailyGoal} sessions{today.sessions >= settings.dailyGoal && <span className="text-warm"> · goal reached</span>}</>
+                  : <>{today.sessions} {today.sessions === 1 ? "session" : "sessions"}</>}
+              </p>
             )}
           </div>
         )}
@@ -642,24 +732,36 @@ export function FocusRoom() {
   // ------------------------------------------------------------------ session
   const s = SCENES[scene];
   const progress = 1 - remaining / durationOf(phase);
+  const custom = !!active && !!bgSrc;
+  const blurStyle = active?.look.blur ? { filter: `blur(${active.look.blur}px)`, transform: "scale(1.08)" } : undefined;
 
   return (
-    <main className={cn("relative h-dvh overflow-hidden bg-ink text-fog", idle && "cursor-none")}>
-      {bg.kind === "scene" && <SceneCanvas scene={scene} className="absolute inset-0" />}
-      {bg.kind === "image" && (
+    <main className={cn("relative h-dvh overflow-clip bg-ink text-fog", idle && "cursor-none")}>
+      {!custom && <SceneCanvas scene={scene} className="absolute inset-0" />}
+      {custom && active.kind === "image" && (
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied file or URL, not in next.config remotePatterns
-        <img src={bg.url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
+        <img src={bgSrc} alt="" style={blurStyle} className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
       )}
-      {bg.kind === "video" && (
-        <video src={bg.url} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
+      {custom && active.kind === "video" && (
+        <video src={bgSrc} style={blurStyle} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" onError={() => setBgError("That background couldn't be loaded.")} />
       )}
-      <div className="absolute inset-0 bg-black/25" aria-hidden />
+      {custom ? (
+        <>
+          {/* Readability: an even dim set per picture, plus a soft pool of shade behind the clock and the edges. */}
+          <div className="absolute inset-0 transition-colors duration-300" style={{ backgroundColor: `rgba(4,8,12,${active.look.dim})` }} aria-hidden data-testid="bg-dim" />
+          <div className="pointer-events-none absolute inset-0" aria-hidden style={{
+            background: `radial-gradient(ellipse 52% 42% at 50% 47%, rgba(0,0,0,${(0.12 + active.look.dim * 0.45).toFixed(2)}), transparent 72%), linear-gradient(to bottom, rgba(0,0,0,0.38), transparent 20%, transparent 70%, rgba(0,0,0,0.5))`,
+          }} />
+        </>
+      ) : (
+        <div className="absolute inset-0 bg-black/25" aria-hidden />
+      )}
 
       <header className={cn("absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0")}>
         <button type="button" onClick={leave} className="glass flex items-center gap-2 rounded-full px-4 py-2.5 text-sm text-white hover:bg-white/15">
           <ArrowLeft className="size-4" /> Moods
         </button>
-        <p className="hidden font-display text-lg font-semibold text-white/90 sm:block">{bg.kind === "scene" ? s.name : "Your background"}</p>
+        <p className="hidden font-display text-lg font-semibold text-white/90 sm:block">{custom ? active.name : s.name}</p>
         <div className="flex gap-2">
           <Tip label="Keyboard shortcuts (?)">
             <button type="button" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" className={iconBtn}>
@@ -679,7 +781,7 @@ export function FocusRoom() {
         </div>
       </header>
 
-      <section className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 px-4 pb-24 [&>*]:pointer-events-auto">
+      <section className={cn("pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 px-4 pb-24 [&>*]:pointer-events-auto", panel && "max-sm:invisible")}>
         <div className={cn("glass flex rounded-full p-1 text-sm transition-opacity duration-700", idle && "pointer-events-none opacity-0")} role="tablist" aria-label="Timer mode">
           {(["focus", "short", "long"] as Phase[]).map((p) => (
             <button key={p} type="button" role="tab" aria-selected={phase === p} onClick={() => goTo(p, false)}
@@ -689,13 +791,20 @@ export function FocusRoom() {
           ))}
         </div>
 
-        <p className={cn("font-display text-[clamp(5rem,18vw,11rem)] font-bold leading-none tracking-tight text-white tabular-nums transition-opacity duration-700 [text-shadow:0_4px_40px_rgba(0,0,0,0.35)]", celebrate && "opacity-0")}>
+        <p className={cn(
+          "leading-none text-white tabular-nums transition-opacity duration-700",
+          CLOCK_SIZE[settings.clockSize], CLOCK_FONT[settings.clockFont],
+          custom ? "[text-shadow:0_2px_30px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.5)]" : "[text-shadow:0_4px_40px_rgba(0,0,0,0.35)]",
+          celebrate && "opacity-0",
+        )}>
           {fmt(remaining)}
         </p>
 
-        <div className={cn("h-1 w-56 overflow-hidden rounded-full bg-white/15 transition-opacity duration-700", idle && "opacity-30")} aria-hidden>
-          <div className="h-full rounded-full bg-warm transition-[width] duration-300" style={{ width: `${Math.min(100, progress * 100)}%` }} />
-        </div>
+        {settings.showProgress && (
+          <div className={cn("h-1 w-56 overflow-hidden rounded-full bg-white/15 transition-opacity duration-700", idle && "opacity-30")} aria-hidden>
+            <div className="h-full rounded-full bg-warm transition-[width] duration-300" style={{ width: `${Math.min(100, progress * 100)}%` }} />
+          </div>
+        )}
 
         <div className={cn("flex items-center gap-3 transition-opacity duration-700", idle && "pointer-events-none opacity-0")}>
           <button type="button" onClick={running ? pause : start}
@@ -719,54 +828,16 @@ export function FocusRoom() {
           ))}
         </div>
 
-        {panel === "settings" && (
-          <div className="glass grid w-full max-w-sm gap-4 rounded-2xl p-5 text-sm text-white">
-            {([["focus", "Focus", [25, 50, 90]], ["short", "Short break", [5, 10]], ["long", "Long break", [15, 20, 30]]] as const).map(([key, label, opts]) => (
-              <div key={key} className="flex items-center justify-between gap-3">
-                <span className="text-white/80">{label}</span>
-                <div className="flex gap-1">
-                  {opts.map((m) => (
-                    <button key={m} type="button" onClick={() => { update({ [key]: m } as Partial<Settings>); if (!running && phase === key) setRemaining(m * 60_000); }}
-                      className={cn("rounded-full px-3 py-1", settings[key] === m ? "bg-white text-ink" : "bg-white/10 text-white/80 hover:bg-white/20")}>
-                      {m}m
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-            <label className="flex items-center justify-between gap-3 text-white/80">
-              Start the next session automatically
-              <input type="checkbox" checked={settings.autoNext} onChange={(e) => update({ autoNext: e.target.checked })} className="size-4 accent-[#e2b46a]" />
-            </label>
-          </div>
-        )}
-
-        {panel === "background" && (
-          <div className="glass grid w-full max-w-sm gap-4 rounded-2xl p-5 text-sm text-white">
-            <div className="flex items-center justify-between">
-              <span className="font-medium">Background</span>
-              <button type="button" onClick={() => setPanel(null)} aria-label="Close" className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white"><X className="size-4" /></button>
-            </div>
-            <label htmlFor="bg-file" className="flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 font-medium text-ink hover:bg-fog">
-              <ImagePlus className="size-4" /> Upload an image or video
-            </label>
-            <input id="bg-file" type="file" accept="image/*,video/*" className="sr-only" onChange={(e) => chooseBgFile(e.target.files?.[0])} />
-            <div className="flex gap-2">
-              <label htmlFor="bg-url" className="sr-only">Image or video link</label>
-              <input id="bg-url" value={bgUrlInput} onChange={(e) => setBgUrlInput(e.target.value)} placeholder="…or paste an https:// link"
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none" />
-              <button type="button" onClick={chooseBgUrl} className="rounded-xl bg-white/15 px-3 py-2 hover:bg-white/25" aria-label="Use this link"><Link2 className="size-4" /></button>
-            </div>
-            {bgError && <p className="text-xs text-red-300">{bgError}</p>}
-            {bg.kind !== "scene" && (
-              <button type="button" onClick={useScene} className="rounded-xl border border-white/15 px-4 py-2 text-white/85 hover:bg-white/10">
-                Back to the {s.name} scene
-              </button>
-            )}
-            <p className="text-xs text-white/50">Uploads stay on this device. Nothing is sent anywhere.</p>
-          </div>
-        )}
       </section>
+
+      {panel === "settings" && (
+        <TimerPanel settings={settings} update={update} onDuration={setDurations} setups={setups}
+          onApplySetup={applySetup} onSaveSetup={saveSetup} onRemoveSetup={(id) => setSetups(removeSetup(id))} onClose={() => setPanel(null)} />
+      )}
+      {panel === "background" && (
+        <BackgroundPanel sceneId={s.id} sceneName={s.name} library={library} active={active} busy={bgBusy} error={bgError}
+          onUpload={chooseBgFile} onUrl={chooseBgUrl} onPick={pickBg} onRemove={removeBg} onLook={setLook} onClose={() => setPanel(null)} />
+      )}
 
       {needsTap && (
         <p className="pointer-events-none absolute inset-x-0 top-20 z-20 text-center text-sm text-white/80">Session continued. Tap anywhere to bring the music back.</p>
@@ -777,14 +848,19 @@ export function FocusRoom() {
           <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_50%,rgba(226,180,106,0.35),transparent_70%)]" />
           <div className="relative text-center">
             <p className="font-display text-[clamp(2.5rem,7vw,4.5rem)] font-bold tracking-tight text-white [text-shadow:0_4px_30px_rgba(0,0,0,0.4)]">Session complete</p>
-            <p className="mt-3 text-lg text-white/85">{fmtLong(celebrate.ms)} of focus today · {celebrate.sessions} {celebrate.sessions === 1 ? "session" : "sessions"}</p>
+            <p className="mt-3 text-lg text-white/85">
+              {fmtLong(celebrate.ms)} of focus today ·{" "}
+              {settings.dailyGoal > 0
+                ? celebrate.sessions >= settings.dailyGoal ? "daily goal reached" : `${celebrate.sessions} of ${settings.dailyGoal} sessions`
+                : `${celebrate.sessions} ${celebrate.sessions === 1 ? "session" : "sessions"}`}
+            </p>
           </div>
         </div>
       )}
 
       {helpSheet}
 
-      <footer className={cn("absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0")}>
+      <footer className={cn("absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0", panel && "max-sm:invisible")}>
         {settings.source === "spotify" && (
           <div className="w-full max-w-sm">
             <div ref={spotifyEl} className="overflow-hidden rounded-xl [&_iframe]:block [&_iframe]:rounded-xl" />
