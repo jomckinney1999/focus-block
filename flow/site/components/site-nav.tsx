@@ -36,17 +36,19 @@ export function SiteNav() {
       aria-label="Main"
       className={cn(
         "fixed inset-x-0 top-0 z-50 transition-colors duration-500",
-        solid ? "border-b border-white/10 bg-ink/70 backdrop-blur-xl" : "bg-gradient-to-b from-black/40 to-transparent",
+        // Always a dark glass bar so the links read over the hero video; a touch darker once you scroll.
+        "border-b border-white/10 backdrop-blur-xl",
+        solid ? "bg-black/70" : "bg-black/50",
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link href="/" className="font-display text-lg font-semibold tracking-tight text-fog">Undercurrent</Link>
+        <Link href="/" className="font-display text-lg font-semibold tracking-tight text-white">Undercurrent</Link>
         <div className="hidden items-center gap-1 text-sm md:flex">
           {LINKS.map((l) => (
             <a key={l.href} href={l.href} onClick={(e) => goToSection(e, l.href)}
               className={cn(
                 "flex items-center gap-2 rounded-full px-3.5 py-1.5 transition-colors",
-                l.featured ? "bg-warm/15 text-warm ring-1 ring-warm/40 hover:bg-warm/25" : "text-mist hover:text-fog",
+                l.featured ? "bg-warm/15 text-warm ring-1 ring-warm/40 hover:bg-warm/25" : "text-white/85 hover:text-white",
               )}>
               {l.label}
               {l.featured && <span className="rounded-full bg-warm px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-ink">New</span>}
