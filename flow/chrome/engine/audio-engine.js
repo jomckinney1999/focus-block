@@ -540,6 +540,70 @@
     o.stop(t + 0.45);
   }
 
+  /** A filtered sawtooth pluck: the driving pulse of a synth bassline. */
+  function pulse(ctx, out, m, t, vel = 0.5, dur = 0.3, cutoff = 900) {
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = mtof(m);
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.value = mtof(m - 12);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 4;
+    lp.frequency.setValueAtTime(cutoff * 2.2, t);
+    lp.frequency.exponentialRampToValueAtTime(cutoff * 0.35, t + dur);
+    const g = ctx.createGain();
+    const peak = 0.16 * vel;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(SILENT_GAIN, t + dur);
+    const sg = ctx.createGain();
+    sg.gain.value = 1.4;
+    o.connect(lp);
+    sub.connect(sg).connect(lp);
+    lp.connect(g).connect(out);
+    for (const x of [o, sub]) { x.start(t); x.stop(t + dur + 0.05); }
+  }
+  /** A slow, warm pad: two detuned saws through a dark filter. */
+  function pad(ctx, out, notes, t, dur = 6, vel = 0.4, cutoff = 700) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = cutoff;
+    lp.Q.value = 0.5;
+    const g = ctx.createGain();
+    const peak = 0.05 * vel;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + dur * 0.35);
+    g.gain.setValueAtTime(peak, t + dur * 0.65);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    lp.connect(g).connect(out);
+    for (const m of notes) {
+      for (const d of [-6, 6]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = mtof(m);
+        o.detune.value = d;
+        o.connect(lp);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+      }
+    }
+  }
+  /** A tight rim click / finger snap. */
+  function rim(ctx, out, t, vel = 0.5) {
+    noiseHit(ctx, out, t, { type: 'bandpass', freq: 2600, q: 3.5, dur: 0.07, gain: 0.12 * vel });
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(1700, t);
+    o.frequency.exponentialRampToValueAtTime(900, t + 0.03);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.05 * vel, t);
+    g.gain.exponentialRampToValueAtTime(SILENT_GAIN, t + 0.04);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + 0.05);
+  }
+
   /** Puts a chord's pitch classes into the octave above a bass root, for walking lines. */
   const inBassRange = (root, m) => root + (((m % 12) - (root % 12) + 12) % 12);
 
@@ -635,6 +699,89 @@
       this.e = (e + 1) % 8;
       if (this.e === 0) this.bar = (this.bar + 1) % this.bars.length;
       return e % 2 === 0 ? this.beat * 0.56 : this.beat * 0.44; // lazy swing
+    }
+  }
+
+  /*
+   * Closer — the corner office after hours. A tailored, confident groove: tight syncopated kick,
+   * rim clicks on the backbeat, punchy bass and Rhodes stabs over minor-ninth chords. 72 bpm.
+   * Everything sits in the pocket; nothing solos.
+   */
+  class Closer extends Sequenced {
+    constructor(ctx, out) {
+      super(ctx, out);
+      this.r = rng(2011);
+      this.trim = 0.9;
+      this.beat = 60 / 72;
+      const chord = (b, c) => [midi(b), c.split(' ').map(midi)];
+      this.bars = [
+        chord('A1', 'C3 E3 G3 B3'), chord('A1', 'C3 E3 G3 B3'),
+        chord('F1', 'A2 C3 E3 G3'), chord('F1', 'A2 C3 E3 G3'),
+        chord('D2', 'F3 A3 C4 E4'), chord('D2', 'F3 A3 C4 E4'),
+        chord('E1', 'G#2 D3 G3 B3'), chord('E1', 'G#2 D3 F3 B3'),
+      ];
+      this.bar = 0;
+      this.s = 0; // sixteenth, 0..15
+    }
+    step(t) {
+      const r = this.r;
+      const ctx = this.ctx;
+      const out = this.bus;
+      const [root, chord] = this.bars[this.bar];
+      const s = this.s;
+      const j = (r() - 0.5) * 0.006;
+      if (s === 0 || s === 6 || s === 10) kick(ctx, out, t + j, s === 0 ? 0.75 : 0.6);
+      if (s === 4 || s === 12) rim(ctx, out, t + j, 0.8);
+      if (s % 2 === 0) noiseHit(ctx, out, t + j, { type: 'highpass', freq: 9000, dur: s % 4 === 2 ? 0.07 : 0.035, gain: s % 4 === 2 ? 0.026 : 0.014 });
+      else if (r() < 0.25) noiseHit(ctx, out, t + j, { type: 'highpass', freq: 9500, dur: 0.025, gain: 0.008 });
+      const bassAt = { 0: root, 3: root + 12, 6: root, 10: root + 7, 14: root + 10 };
+      if (bassAt[s] !== undefined) bass(ctx, out, bassAt[s], t + j, s === 0 ? 0.75 : 0.6, this.beat * (s === 0 ? 0.7 : 0.35));
+      if (s === 3 || s === 11 || (s === 7 && r() < 0.35)) chord.forEach((m, k) => epiano(ctx, out, m, t + j + k * 0.006, 0.36, this.beat * 0.3));
+      if (s === 0 && this.bar % 2 === 0) chord.forEach((m, k) => epiano(ctx, out, m + 12, t + k * 0.012, 0.16, this.beat * 2.5));
+      this.s = (s + 1) % 16;
+      if (this.s === 0) this.bar = (this.bar + 1) % this.bars.length;
+      return this.beat / 4;
+    }
+  }
+
+  /*
+   * Grind — 4 a.m., the gym lights buzzing, nobody else here. A heavy half-time beat,
+   * a pulsing filtered bassline and a dark pad. Driving, but steady enough to work under. 74 bpm.
+   */
+  class Grind extends Sequenced {
+    constructor(ctx, out) {
+      super(ctx, out);
+      this.r = rng(824);
+      this.trim = 1.4;
+      this.beat = 60 / 74;
+      const chord = (b, c) => [midi(b), c.split(' ').map(midi)];
+      this.bars = [
+        chord('C2', 'C3 Eb3 G3'), chord('C2', 'C3 Eb3 G3 Bb3'),
+        chord('Ab1', 'Ab2 C3 Eb3 G3'), chord('G1', 'G2 B2 D3 F3'),
+      ];
+      this.bar = 0;
+      this.s = 0;
+      this.motif = ['G4', 'Eb4', 'C4', 'D4'].map(midi);
+    }
+    step(t) {
+      const r = this.r;
+      const ctx = this.ctx;
+      const out = this.bus;
+      const [root, chord] = this.bars[this.bar];
+      const s = this.s;
+      const j = (r() - 0.5) * 0.004;
+      if (s === 0 || s === 7 || (s === 10 && r() < 0.6)) kick(ctx, out, t + j, s === 0 ? 0.95 : 0.75);
+      if (s === 8) {
+        noiseHit(ctx, out, t + j, { type: 'bandpass', freq: 1900, q: 0.8, dur: 0.28, gain: 0.11 });
+        noiseHit(ctx, out, t + j, { type: 'lowpass', freq: 300, q: 0.6, dur: 0.18, gain: 0.09 });
+      }
+      noiseHit(ctx, out, t + j, { type: 'highpass', freq: 8800, dur: 0.03, gain: s % 4 === 2 ? 0.02 : 0.01 });
+      if (s % 2 === 0) pulse(ctx, out, root + 12 + (s === 6 || s === 14 ? 12 : 0), t + j, s % 4 === 0 ? 0.75 : 0.55, this.beat * 0.45, 650 + (this.bar % 2) * 250);
+      if (s === 0) pad(ctx, out, chord, t, this.beat * 4.2, 0.55, 650);
+      if (s === 12 && this.bar % 2 === 1 && r() < 0.7) epiano(ctx, out, this.motif[(this.bar >> 1) % 4], t, 0.22, this.beat * 1.5);
+      this.s = (s + 1) % 16;
+      if (this.s === 0) this.bar = (this.bar + 1) % this.bars.length;
+      return this.beat / 4;
     }
   }
 
@@ -808,6 +955,18 @@
       credit: 'Synthesized ocean swells',
       blurb: 'Slow swells breathing in and out. The undercurrent, literally.',
       make: (ctx, out) => new Waves(ctx, out), reverb: 0.15,
+    },
+    closer: {
+      id: 'closer', name: 'Closer', kind: 'Groove',
+      credit: 'After-hours corner-office groove, generative',
+      blurb: 'A tight, confident pocket: syncopated kick, rim clicks, punchy bass, Rhodes stabs. Tailored, never busy.',
+      make: (ctx, out) => new Closer(ctx, out), reverb: 0.18,
+    },
+    grind: {
+      id: 'grind', name: 'Grind', kind: 'Beats',
+      credit: '4 a.m. training session, generative',
+      blurb: 'Heavy half-time drums, a pulsing bassline and a dark pad. Relentless, but steady enough to work under.',
+      make: (ctx, out) => new Grind(ctx, out), reverb: 0.14,
     },
     hearth: {
       id: 'hearth', name: 'Hearth', kind: 'Ambient',

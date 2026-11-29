@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft, Pause, Play, RotateCcw, Settings2, Maximize2, Minimize2, Volume2, VolumeX,
-  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, X, Music2, Keyboard, Building2, LampDesk, CodeXml, type LucideIcon,
+  Waves, Moon, Sunset, CloudRain, Flame, Sparkles, ImagePlus, X, Music2, Keyboard, Building2, LampDesk, CodeXml, Briefcase, Dumbbell, Timer, NotebookPen, type LucideIcon,
 } from "lucide-react";
 import { SceneCanvas } from "@/components/scene-canvas";
 import { LivingScene, type LivingId } from "@/components/living-scene";
@@ -20,17 +20,22 @@ import {
   DEFAULTS, loadSettings, saveSettings, listSetups, addSetup, removeSetup, timerOf, FX_OFF, FX_PICTURE, fxKey,
   type Fx, type Settings, type Setup, type Source, type VIBES,
 } from "@/lib/focus-settings";
-import { TimerPanel, BackgroundPanel } from "@/components/focus-panels";
+import { TimerPanel, BackgroundPanel, NotesPanel } from "@/components/focus-panels";
+import type FlowModelType from "@/lib/engine/flow-model.js";
+import type { FlowState, FlowTransition } from "@/lib/engine";
 import { cn } from "@/lib/utils";
 import { chime } from "@/lib/chime";
 
 type Phase = "focus" | "short" | "long";
 const PHASE_LABEL: Record<Phase, string> = { focus: "Focus", short: "Short break", long: "Long break" };
-const ICONS: Record<SceneId, LucideIcon> = { rooftop: Building2, office: LampDesk, commit: CodeXml, deep: Sparkles, noir: Moon, dusk: Sunset, rain: CloudRain, ocean: Waves, fire: Flame };
+const ICONS: Record<SceneId, LucideIcon> = { rooftop: Building2, office: LampDesk, commit: CodeXml, corner: Briefcase, gym: Dumbbell, minimal: Timer, deep: Sparkles, noir: Moon, dusk: Sunset, rain: CloudRain, ocean: Waves, fire: Flame };
 const TRACKS = [
   ["prelude", "Bach"], ["ground", "Baroque"], ["noir", "Noir jazz"], ["lofi", "Lo-fi"], ["drift", "Piano"],
-  ["tide", "Ambient"], ["rain", "Rain"], ["waves", "Waves"], ["hearth", "Fire"], ["brown", "Brown noise"],
+  ["closer", "Closer"], ["grind", "Grind"], ["tide", "Ambient"], ["rain", "Rain"], ["waves", "Waves"], ["hearth", "Fire"],
+  ["brown", "Brown noise"], ["none", "Silence"],
 ] as const;
+const NOTES = "undercurrent.notes";
+const FLOW_LABEL: Record<FlowState, string> = { flow: "In flow", soft: "Thinking · softer", resting: "Type to bring the music in", paused: "Paused" };
 const SESSION = "undercurrent.session"; // where you left off
 const STATS = "undercurrent.stats"; // focus minutes per day, this device only
 
@@ -61,7 +66,7 @@ const fmtLong = (ms: number) => {
 };
 const SHORTCUTS: Array<[string, string]> = [
   ["Space", "Start or pause"], ["R", "Reset the timer"], ["F", "Full screen"], ["M", "Mute"],
-  ["S", "Timer settings"], ["B", "Background"], ["1 – 9", "Switch mood"], ["Esc", "Close or go back"], ["?", "These shortcuts"],
+  ["S", "Timer settings"], ["B", "Background"], ["N", "Notes"], ["1 – 9", "Switch mood"], ["Esc", "Close or go back"], ["?", "These shortcuts"],
 ];
 const CLOCK_SIZE = { s: "text-[clamp(3.5rem,12vw,7rem)]", m: "text-[clamp(5rem,18vw,11rem)]", l: "text-[clamp(6rem,24vw,15rem)]" } as const;
 const CLOCK_FONT = {
@@ -103,7 +108,11 @@ export function FocusRoom() {
   const [done, setDone] = useState(0);
   const [track, setTrack] = useState<string>("prelude");
   const [muted, setMuted] = useState(false);
-  const [panel, setPanel] = useState<null | "settings" | "background">(null);
+  const [panel, setPanel] = useState<null | "settings" | "background" | "notes">(null);
+  const [notes, setNotes] = useState("");
+  const [flowState, setFlowState] = useState<FlowState>("resting");
+  const [showMusic, setShowMusic] = useState(false); // Minimal hides the music bar until asked
+  const modelRef = useRef<FlowModelType | null>(null);
   const [full, setFull] = useState(false);
   const [library, setLibrary] = useState<SavedBg[]>([]);
   const [bgSrc, setBgSrc] = useState<string | null>(null);
@@ -178,10 +187,12 @@ export function FocusRoom() {
     const a = audioRef.current;
     if (!a) return;
     // Undercurrent's own music: full in focus, softer on breaks, resting when paused. Silent if Spotify is the source.
-    const on = settings.source === "undercurrent" && isRunning;
+    // In Flow mode, focus follows your typing (the flow model's level) instead of playing on its own.
+    const on = settings.source === "undercurrent" && isRunning && track !== "none";
     const onBreak = settings.breakMusic === "off" ? -48 : settings.breakMusic === "full" ? 0 : -10;
-    a.setLevel(!on ? -48 : p === "focus" ? 0 : onBreak, ramp);
-  }, [settings.source, settings.breakMusic]);
+    const focusDb = settings.flowMode ? (modelRef.current?.level() ?? -48) : 0;
+    a.setLevel(!on ? -48 : p === "focus" ? focusDb : onBreak, ramp);
+  }, [settings.source, settings.breakMusic, settings.flowMode, track]);
 
   const spotifyFollow = useCallback((p: Phase, isRunning: boolean) => {
     const c = spotifyRef.current;
@@ -196,7 +207,7 @@ export function FocusRoom() {
   const ensureAudio = useCallback(async () => {
     if (!audioRef.current) {
       await import("@/lib/engine/audio-engine.js");
-      audioRef.current = new window.FlowAudio({ volume: settings.volume, track });
+      audioRef.current = new window.FlowAudio({ volume: settings.volume, track: track === "none" ? "tide" : track });
     }
     await audioRef.current.unlock();
     audioRef.current.setVolume(muted ? 0 : settings.volume);
@@ -316,7 +327,7 @@ export function FocusRoom() {
   const openMood = useCallback((i: number) => {
     setScene(i);
     setTrack(SCENES[i].track);
-    audioRef.current?.setTrack(SCENES[i].track);
+    if (SCENES[i].track !== "none") audioRef.current?.setTrack(SCENES[i].track);
   }, []);
 
   const enter = (i: number) => {
@@ -464,7 +475,48 @@ export function FocusRoom() {
 
   const pickTrack = (id: string) => {
     setTrack(id);
-    audioRef.current?.setTrack(id);
+    if (id !== "none") audioRef.current?.setTrack(id);
+  };
+
+  // Track, Silence or Flow mode changed: bring the level in line.
+  useEffect(() => {
+    level(phase, running, 1500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what's playing (or how) changes
+  }, [track, settings.flowMode]);
+
+  // ------------------------------------------------------------------ flow mode: the music follows your typing
+
+  const applyFlow = (tr: FlowTransition | null) => {
+    if (!tr) return;
+    setFlowState(tr.state);
+    const a = audioRef.current;
+    if (a && running && phase === "focus" && settings.source === "undercurrent" && track !== "none") a.setLevel(tr.db, tr.rampMs, tr.fromDb);
+  };
+  const applyRef = useRef(applyFlow);
+  useEffect(() => { applyRef.current = applyFlow; });
+  useEffect(() => {
+    if (!settings.flowMode || scene === null) return;
+    let id: ReturnType<typeof setInterval>;
+    let cancelled = false;
+    import("@/lib/engine/flow-model.js").then(({ default: FlowModel }) => {
+      if (cancelled) return;
+      if (!modelRef.current) modelRef.current = new FlowModel();
+      id = setInterval(() => applyRef.current(modelRef.current!.tick(Date.now())), 1000);
+    });
+    return () => { cancelled = true; clearInterval(id); };
+  }, [settings.flowMode, scene]);
+  const flowEdit = () => {
+    if (settings.flowMode && modelRef.current) applyFlow(modelRef.current.edit(Date.now()));
+  };
+
+  // Notes live in this browser.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser storage once after mount
+    try { setNotes(localStorage.getItem(NOTES) ?? ""); } catch { /* ignore */ }
+  }, []);
+  const saveNotes = (v: string) => {
+    setNotes(v);
+    try { localStorage.setItem(NOTES, v); } catch { /* ignore */ }
   };
   const toggleMute = () => {
     const m = !muted;
@@ -599,6 +651,7 @@ export function FocusRoom() {
         m: () => toggleMute(),
         s: () => setPanel((p) => (p === "settings" ? null : "settings")),
         b: () => setPanel((p) => (p === "background" ? null : "background")),
+        n: () => setPanel((p) => (p === "notes" ? null : "notes")),
       };
       if (actions[key]) { e.preventDefault(); actions[key](); }
   });
@@ -733,6 +786,7 @@ export function FocusRoom() {
   const s = SCENES[scene];
   const progress = 1 - remaining / durationOf(phase);
   const custom = !!active && !!bgSrc;
+  const minimal = s.kind === "plain" && !custom;
   const motionClass = fx.motion === "drift" ? "fx-drift" : fx.motion === "breathe" ? "fx-breathe" : "";
   const blurStyle: CSSProperties = {
     ...(active?.look.blur ? { filter: `blur(${active.look.blur}px)` } : {}),
@@ -745,7 +799,9 @@ export function FocusRoom() {
     <main ref={mainRef} onPointerMove={onParallax} className={cn("relative h-dvh overflow-clip bg-ink text-fog", idle && "cursor-none")}>
       {!custom && (s.kind === "living"
         ? <LivingScene id={s.id as LivingId} />
-        : <SceneCanvas scene={s.shader} className="absolute inset-0" />)}
+        : s.kind === "plain"
+          ? <div className="absolute inset-0 bg-[#0a0a0b]" />
+          : <SceneCanvas scene={s.shader} className="absolute inset-0" />)}
       {custom && active.kind === "image" && (
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied file or URL, not in next.config remotePatterns
         <img src={bgSrc} alt="" style={blurStyle} className={cn("absolute inset-0 h-full w-full object-cover", motionClass)} onError={() => setBgError("That background couldn't be loaded.")} />
@@ -768,12 +824,17 @@ export function FocusRoom() {
       {fx.leak && <div className="fx-leak pointer-events-none absolute inset-0" aria-hidden />}
       {fx.grain && <div className="fx-grain pointer-events-none absolute inset-0" aria-hidden />}
 
-      <header className={cn("absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0")}>
+      <header className={cn("absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 p-4 transition-opacity duration-700 sm:p-6", minimal && "opacity-40 hover:opacity-100 focus-within:opacity-100", idle && "pointer-events-none opacity-0")}>
         <button type="button" onClick={leave} className="glass flex items-center gap-2 rounded-full px-4 py-2.5 text-sm text-white hover:bg-white/15">
           <ArrowLeft className="size-4" /> Moods
         </button>
-        <p className="hidden font-display text-lg font-semibold text-white/90 sm:block">{custom ? active.name : s.name}</p>
+        <p className={cn("hidden font-display text-lg font-semibold text-white/90 sm:block", minimal && "invisible")}>{custom ? active.name : s.name}</p>
         <div className="flex gap-2">
+          <Tip label="Notes (N)">
+            <button type="button" onClick={() => setPanel(panel === "notes" ? null : "notes")} aria-label="Notes" aria-expanded={panel === "notes"} className={iconBtn}>
+              <NotebookPen className="size-4" />
+            </button>
+          </Tip>
           <Tip label="Keyboard shortcuts (?)">
             <button type="button" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" className={iconBtn}>
               <Keyboard className="size-4" />
@@ -793,18 +854,29 @@ export function FocusRoom() {
       </header>
 
       <section className={cn("pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 px-4 pb-24 [&>*]:pointer-events-auto", panel && "max-sm:invisible")}>
-        <div className={cn("glass flex rounded-full p-1 text-sm transition-opacity duration-700", idle && "pointer-events-none opacity-0")} role="tablist" aria-label="Timer mode">
-          {(["focus", "short", "long"] as Phase[]).map((p) => (
-            <button key={p} type="button" role="tab" aria-selected={phase === p} onClick={() => goTo(p, false)}
-              className={cn("rounded-full px-4 py-1.5", phase === p ? "bg-white text-ink" : "text-white/80 hover:bg-white/10 hover:text-white")}>
-              {PHASE_LABEL[p]}
-            </button>
-          ))}
-        </div>
+        {minimal ? (
+          <p className="text-xs uppercase tracking-[0.35em] text-white/40">{PHASE_LABEL[phase]}</p>
+        ) : (
+          <div className={cn("glass flex rounded-full p-1 text-sm transition-opacity duration-700", idle && "pointer-events-none opacity-0")} role="tablist" aria-label="Timer mode">
+            {(["focus", "short", "long"] as Phase[]).map((p) => (
+              <button key={p} type="button" role="tab" aria-selected={phase === p} onClick={() => goTo(p, false)}
+                className={cn("rounded-full px-4 py-1.5", phase === p ? "bg-white text-ink" : "text-white/80 hover:bg-white/10 hover:text-white")}>
+                {PHASE_LABEL[p]}
+              </button>
+            ))}
+          </div>
+        )}
+        {settings.flowMode && !minimal && (
+          <button type="button" onClick={() => setPanel("notes")} aria-live="polite"
+            className={cn("rounded-full border px-3 py-1 font-mono text-[11px] uppercase tracking-wider backdrop-blur transition-colors duration-700",
+              !running || phase !== "focus" ? "border-white/20 text-white/60" : flowState === "flow" ? "border-warm/60 text-warm" : "border-soft/60 text-soft")}>
+            {!running ? "Flow mode on" : phase !== "focus" ? "Break" : FLOW_LABEL[flowState]}
+          </button>
+        )}
 
         <p className={cn(
           "leading-none text-white tabular-nums transition-opacity duration-700",
-          CLOCK_SIZE[settings.clockSize], CLOCK_FONT[settings.clockFont],
+          CLOCK_SIZE[settings.clockSize], CLOCK_FONT[minimal && settings.clockFont === "display" ? "light" : settings.clockFont],
           custom ? "[text-shadow:0_2px_30px_rgba(0,0,0,0.55),0_1px_3px_rgba(0,0,0,0.5)]" : "[text-shadow:0_4px_40px_rgba(0,0,0,0.35)]",
           celebrate && "opacity-0",
         )}>
@@ -812,14 +884,15 @@ export function FocusRoom() {
         </p>
 
         {settings.showProgress && (
-          <div className={cn("h-1 w-56 overflow-hidden rounded-full bg-white/15 transition-opacity duration-700", idle && "opacity-30")} aria-hidden>
-            <div className="h-full rounded-full bg-warm transition-[width] duration-300" style={{ width: `${Math.min(100, progress * 100)}%` }} />
+          <div className={cn("overflow-hidden rounded-full transition-opacity duration-700", minimal ? "h-px w-40 bg-white/10" : "h-1 w-56 bg-white/15", idle && "opacity-30")} aria-hidden>
+            <div className={cn("h-full rounded-full transition-[width] duration-300", minimal ? "bg-white/50" : "bg-warm")} style={{ width: `${Math.min(100, progress * 100)}%` }} />
           </div>
         )}
 
         <div className={cn("flex items-center gap-3 transition-opacity duration-700", idle && "pointer-events-none opacity-0")}>
           <button type="button" onClick={running ? pause : start}
-            className="flex min-w-36 items-center justify-center gap-2 rounded-full bg-white px-8 py-3 font-medium text-ink shadow-lg shadow-black/30 hover:bg-fog">
+            className={cn("flex min-w-36 items-center justify-center gap-2 rounded-full px-8 py-3 font-medium",
+              minimal ? "border border-white/20 text-white/80 hover:bg-white/10" : "bg-white text-ink shadow-lg shadow-black/30 hover:bg-fog")}>
             {running ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
             {running ? "Pause" : "Start"}
           </button>
@@ -833,7 +906,7 @@ export function FocusRoom() {
           </Tip>
         </div>
 
-        <div className={cn("flex gap-2 transition-opacity duration-700", idle && "opacity-0")} aria-label={`${done % settings.every} of ${settings.every} sessions before a long break`}>
+        <div className={cn("flex gap-2 transition-opacity duration-700", (idle || minimal) && "opacity-0")} aria-label={`${done % settings.every} of ${settings.every} sessions before a long break`}>
           {Array.from({ length: settings.every }, (_, i) => (
             <span key={i} className={cn("size-2 rounded-full", i < done % settings.every ? "bg-warm" : "bg-white/25")} />
           ))}
@@ -844,6 +917,9 @@ export function FocusRoom() {
       {panel === "settings" && (
         <TimerPanel settings={settings} update={update} onDuration={setDurations} setups={setups}
           onApplySetup={applySetup} onSaveSetup={saveSetup} onRemoveSetup={(id) => setSetups(removeSetup(id))} onClose={() => setPanel(null)} />
+      )}
+      {panel === "notes" && (
+        <NotesPanel value={notes} onChange={saveNotes} onType={flowEdit} flowOn={settings.flowMode} onClose={() => setPanel(null)} />
       )}
       {panel === "background" && (
         <BackgroundPanel sceneId={s.id} sceneName={s.name} library={library} active={active} busy={bgBusy} error={bgError} fx={fx} onFx={setFx} onVibe={applyVibe}
@@ -871,7 +947,13 @@ export function FocusRoom() {
 
       {helpSheet}
 
-      <footer className={cn("absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0", panel && "max-sm:invisible")}>
+      {minimal && !showMusic && (
+        <button type="button" onClick={() => setShowMusic(true)}
+          className={cn("absolute bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-2 text-xs text-white/35 transition hover:text-white/80", idle && "opacity-0")}>
+          <Music2 className="mr-1.5 inline size-3.5" /> Add music
+        </button>
+      )}
+      <footer className={cn("absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 p-4 transition-opacity duration-700 sm:p-6", idle && "pointer-events-none opacity-0", panel && "max-sm:invisible", minimal && !showMusic && "hidden")}>
         {settings.source === "spotify" && (
           <div className="w-full max-w-sm">
             <div ref={spotifyEl} className="overflow-hidden rounded-xl [&_iframe]:block [&_iframe]:rounded-xl" />

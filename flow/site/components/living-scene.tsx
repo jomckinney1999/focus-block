@@ -8,7 +8,7 @@ import { Particles } from "@/components/particles";
  * a swinging pendulum), in the spirit of lo-fi streams. Original artwork, drawn in SVG.
  * Static layers never repaint; only the small animated layers do.
  */
-export type LivingId = "rooftop" | "office" | "commit";
+export type LivingId = "rooftop" | "office" | "commit" | "corner" | "gym";
 
 const W = 1600, H = 900;
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -535,8 +535,223 @@ function Commit() {
   );
 }
 
+// ------------------------------------------------------------------ Corner Office (closer)
+
+function Corner() {
+  const { ref, vb } = useViewBox(0.6);
+  const art = useMemo(() => {
+    const far = skyline(61, 500, 1640, 140, 420, 40, 90);
+    const near = skyline(67, 500, 1640, 60, 300, 70, 140);
+    const farW = windows(12, far, 560, 9, 12, 3, 4, 0.22, 0);
+    const nearW = windows(14, near, 640, 13, 16, 5, 7, 0.26, 0.1);
+    const left = skyline(71, 0, 520, 120, 360, 50, 110);
+    const leftW = windows(16, left, 620, 11, 14, 4, 6, 0.24, 0.08);
+    const r = rng(5);
+    const records = Array.from({ length: 22 }, (_, i) => [r1(96 + i * 15), ["#1b1d26", "#2a2230", "#3a2a24", "#1f2a33", "#5a4630"][Math.floor(r() * 5)]] as const);
+    return { far, near, farW, nearW, left, leftW, records };
+  }, []);
+  return (
+    <div ref={ref} className="lv absolute inset-0 overflow-hidden bg-[#070a12]">
+      <Layer vb={vb}>
+        <defs>
+          <linearGradient id="co-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#060a18" /><stop offset=".7" stopColor="#141c36" /><stop offset="1" stopColor="#2a2a48" /></linearGradient>
+          <linearGradient id="co-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#12151f" /><stop offset="1" stopColor="#06070b" /></linearGradient>
+          <linearGradient id="co-refl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f0c27a" stopOpacity=".16" /><stop offset="1" stopColor="#f0c27a" stopOpacity="0" /></linearGradient>
+          <radialGradient id="co-lamp"><stop offset="0" stopColor="#ffd08a" stopOpacity=".45" /><stop offset="1" stopColor="#ffd08a" stopOpacity="0" /></radialGradient>
+          <filter id="co-soft" x="-50%" y="-10%" width="200%" height="120%"><feGaussianBlur stdDeviation="9" /></filter>
+          <clipPath id="co-glass"><path d="M0 0 L520 70 V700 L0 800Z M520 70 H1600 V700 H520Z" /></clipPath>
+        </defs>
+        <rect width={W} height={H} fill="#07090f" />
+        <g clipPath="url(#co-glass)">
+          <rect width={W} height="800" fill="url(#co-sky)" />
+          <circle cx="1380" cy="150" r="26" fill="#e9e4d6" opacity=".85" />
+          {art.far.map((b, i) => <path key={i} d={bldPath(b, 560)} fill="#121a30" />)}
+          <g fill="#f0c27a" opacity=".45">{art.farW.lit.map(([x, y], i) => <rect key={i} x={x} y={y} width="3" height="4" />)}</g>
+          {art.near.map((b, i) => <path key={i} d={bldPath(b, 700)} fill="#0b1122" />)}
+          <g fill="#f4cb86" opacity=".85">{art.nearW.lit.map(([x, y], i) => <rect key={i} x={x} y={y} width="5" height="7" />)}</g>
+          <g transform="translate(0 40) skewY(8)">
+            {art.left.map((b, i) => <path key={i} d={bldPath(b, 620)} fill="#0d1428" />)}
+            <g fill="#f0c27a" opacity=".7">{art.leftW.lit.map(([x, y], i) => <rect key={i} x={x} y={y} width="4" height="6" />)}</g>
+          </g>
+          <rect width={W} height="800" fill="#7d93c8" opacity=".05" />
+        </g>
+        {/* ceiling + glass frame */}
+        <path d="M0 0 H1600 V70 H520Z" fill="#05070c" />
+        <path d="M0 0 L520 70" stroke="#1c2233" strokeWidth="3" />
+        {[810, 1080, 1350].map((x) => <rect key={x} x={x - 5} y="70" width="10" height="630" fill="#0a0d16" />)}
+        {[140, 300, 430].map((x, i) => <path key={x} d={`M${x} ${r1(70 * x / 520)} L${x} ${r1(800 - 100 * x / 520)}`} stroke="#0a0d16" strokeWidth={12 - i * 2} />)}
+        <rect x="514" y="64" width="12" height="640" fill="#0c101a" />
+        {/* floor with reflections */}
+        <path d="M0 800 L520 700 H1600 V900 H0Z" fill="url(#co-floor)" />
+        <g filter="url(#co-soft)" opacity=".7">
+          {[[600, 40], [720, 24], [880, 36], [1120, 30], [1240, 50], [1420, 28], [1530, 36]].map(([x, w]) => <rect key={x} x={x} y="704" width={w} height="170" fill="url(#co-refl)" />)}
+        </g>
+        {/* records shelf + credenza + turntable */}
+        <rect x="70" y="650" width="400" height="120" rx="4" fill="#100d0c" />
+        <rect x="70" y="650" width="400" height="5" fill="#3a2c22" />
+        {art.records.map(([x, c], i) => <rect key={i} x={x} y="672" width="11" height="86" fill={c} />)}
+        <rect x="186" y="618" width="170" height="34" rx="4" fill="#1a1512" />
+        <rect x="186" y="618" width="170" height="3" fill="#5a4630" />
+        {/* desk, laptop, lamp */}
+        <rect x="1130" y="632" width="460" height="14" rx="3" fill="#15110f" />
+        <rect x="1130" y="632" width="460" height="3" fill="#6a5238" />
+        <rect x="1160" y="646" width="8" height="140" fill="#0d0b0a" /><rect x="1556" y="646" width="8" height="140" fill="#0d0b0a" />
+        <ellipse cx="1296" cy="590" rx="80" ry="40" fill="#8fa8ff" opacity=".07" />
+        <path d="M1250 630 L1262 566 Q1263 562 1268 562 H1324 Q1329 562 1330 566 L1342 630Z" fill="#191c26" />
+        <circle cx="1296" cy="594" r="4" fill="#a9b8e8" opacity=".35" />
+        <rect x="1236" y="628" width="120" height="5" rx="2" fill="#2a2e3a" />
+        <ellipse cx="1500" cy="640" rx="150" ry="22" fill="url(#co-lamp)" />
+        <path d="M1500 632 V520 Q1500 500 1478 494" stroke="#2a2420" strokeWidth="5" fill="none" />
+        <path d="M1452 486 L1500 486 L1490 506 L1462 506Z" fill="#2a2420" />
+        <rect x="1462" y="504" width="28" height="3" fill="#ffd99a" />
+        <ellipse cx="1500" cy="634" rx="24" ry="5" fill="#2a2420" />
+      </Layer>
+
+      {/* loops: lights in the towers, a plane crossing, the record spinning, the closer breathing */}
+      <Layer vb={vb}>
+        <g clipPath="url(#co-glass)">
+          <g fill="#f4cb86">{art.nearW.blink.map(([x, y, d, dur], i) => <rect key={i} className="lv-win" style={delay(-d, dur)} x={x} y={y} width="5" height="7" />)}</g>
+          <g className="lv-plane"><circle cx="560" cy="200" r="2.5" fill="#fff" /><circle cx="548" cy="201" r="2" fill="#ff5a5a" className="lv-beacon" /></g>
+          <circle className="lv-beacon" cx="1205" cy="190" r="3" fill="#ff4b4b" />
+        </g>
+        <g transform="translate(271 618) scale(1 .28)">
+          <g className="lv-vinyl">
+            <circle r="68" fill="#0a0a0c" />
+            {[60, 50, 40, 30].map((rr) => <circle key={rr} r={rr} fill="none" stroke="#1c1c22" strokeWidth="1.2" />)}
+            <circle r="20" fill="#b0452e" />
+            <rect x="-2" y="-20" width="4" height="14" fill="#f0e0c8" />
+            <circle r="3" fill="#ddd" />
+          </g>
+        </g>
+        <path d="M340 600 L336 616 L296 622" stroke="#c9c2b4" strokeWidth="3" fill="none" strokeLinecap="round" />
+        {/* the closer, at the glass */}
+        <g className="lv-breathe">
+          <g transform="translate(1000 704) scale(1.12)">
+            <path d="M-17 -98 L-15 0 L-4 0 L-2 -98Z M3 -98 L5 0 L16 0 L17 -98Z" fill="#05060a" />
+            <ellipse cx="-10" cy="-1" rx="10" ry="3" fill="#05060a" /><ellipse cx="11" cy="-1" rx="10" ry="3" fill="#05060a" />
+            <path d="M-36 -216 Q-42 -190 -38 -150 L-30 -98 H30 L36 -150 Q40 -190 34 -216 Q0 -226 -36 -216Z" fill="#070910" />
+            <path d="M-36 -212 Q-48 -180 -42 -140 L-30 -120 Q-36 -160 -28 -196Z M34 -212 Q46 -180 40 -140 L28 -120 Q34 -160 26 -196Z" fill="#0a0d16" />
+            <path d="M-5 -222 L0 -170 L5 -222" stroke="#1d2233" strokeWidth="2" fill="none" />
+            <rect x="-7" y="-232" width="14" height="12" fill="#06070b" />
+            <path d="M-13 -244 Q-14 -262 0 -264 Q14 -262 13 -244 Q12 -232 0 -230 Q-12 -232 -13 -244Z" fill="#06070b" />
+            <path d="M-13 -250 Q-10 -266 4 -265 Q14 -262 13 -252" fill="#0b0c12" />
+            <path d="M34 -216 Q40 -190 36 -150 L30 -98 M13 -250 Q14 -240 10 -233" stroke="#f0c27a" strokeOpacity=".35" strokeWidth="1.5" fill="none" />
+            <path d="M-36 -216 Q-42 -190 -38 -150" stroke="#8fa8e8" strokeOpacity=".3" strokeWidth="1.5" fill="none" />
+          </g>
+        </g>
+      </Layer>
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(0,0,0,0.5))]" />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 4 AM (the gym)
+
+function Gym() {
+  const { ref, vb } = useViewBox(0.55);
+  // The shot and the net use SMIL, which the reduced-motion CSS rule doesn't reach.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) ref.current?.querySelectorAll("svg").forEach((s) => s.pauseAnimations());
+  }, [ref]);
+  const lights = [400, 900, 1300];
+  return (
+    <div ref={ref} className="lv absolute inset-0 overflow-hidden bg-[#050608]">
+      <Layer vb={vb}>
+        <defs>
+          <linearGradient id="gy-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#06070a" /><stop offset="1" stopColor="#101218" /></linearGradient>
+          <linearGradient id="gy-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7a4a22" /><stop offset=".5" stopColor="#5a3418" /><stop offset="1" stopColor="#2a170a" /></linearGradient>
+          <radialGradient id="gy-pool"><stop offset="0" stopColor="#fff1d6" stopOpacity=".35" /><stop offset="1" stopColor="#fff1d6" stopOpacity="0" /></radialGradient>
+          <linearGradient id="gy-window" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0e1630" /><stop offset="1" stopColor="#1a2240" /></linearGradient>
+        </defs>
+        <rect width={W} height={H} fill="url(#gy-wall)" />
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => <rect key={i} x={140 + i * 200} y="96" width="150" height="56" fill="url(#gy-window)" stroke="#0a0b10" strokeWidth="6" />)}
+        {/* bleachers */}
+        {Array.from({ length: 9 }, (_, i) => (
+          <g key={i}><rect x="0" y={300 + i * 32} width={W} height="32" fill={i % 2 ? "#0c0e13" : "#0e1016"} /><rect x="0" y={300 + i * 32} width={W} height="2" fill="#1d2130" opacity=".7" /></g>
+        ))}
+        {/* hanging banners (no names) */}
+        {[200, 1060, 1440].map((x, i) => (
+          <g key={x}><rect x={x} y="170" width="70" height="110" fill={["#2a1d38", "#1e2738", "#33201f"][i]} /><path d={`M${x} 280 L${x + 35} 300 L${x + 70} 280Z`} fill={["#2a1d38", "#1e2738", "#33201f"][i]} /><path d={`M${x + 35} 198 l5 12 h13 l-10 8 l4 13 l-12 -8 l-12 8 l4 -13 l-10 -8 h13z`} fill="#c9a55a" opacity=".55" /></g>
+        ))}
+        {/* scoreboard */}
+        <rect x="340" y="176" width="200" height="86" rx="6" fill="#090a0d" stroke="#1c1f28" strokeWidth="3" />
+        <text x="440" y="236" textAnchor="middle" fontFamily="ui-monospace, monospace" fontWeight="700" fontSize="46" fill="#ff5a3c" stroke="#ff5a3c" strokeOpacity=".3" strokeWidth="6" paintOrder="stroke">4:00</text>
+        <text x="518" y="254" textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize="13" fill="#ff5a3c" opacity=".8">AM</text>
+        {/* floor */}
+        <rect x="0" y="588" width={W} height="312" fill="url(#gy-floor)" />
+        {Array.from({ length: 12 }, (_, i) => <path key={i} d={`M0 ${r1(600 + i * i * 2.4)} H${W}`} stroke="#000" strokeOpacity=".18" strokeWidth="1.5" />)}
+        <path d="M0 588 H1600" stroke="#c9a55a" strokeOpacity=".35" strokeWidth="2" />
+        <path d="M1060 760 L1150 610 H1600 V760Z" fill="#3a1f10" opacity=".55" />
+        <path d="M1060 760 L1150 610 M1060 760 H1600" stroke="#e8dcc4" strokeOpacity=".55" strokeWidth="3" fill="none" />
+        <ellipse cx="140" cy="720" rx="190" ry="60" fill="none" stroke="#e8dcc4" strokeOpacity=".35" strokeWidth="3" />
+        {lights.map((x) => <ellipse key={x} cx={x} cy="700" rx="230" ry="46" fill="url(#gy-pool)" />)}
+        {/* hoop */}
+        <rect x="1452" y="300" width="14" height="420" fill="#14161c" />
+        <path d="M1460 318 H1390" stroke="#14161c" strokeWidth="10" />
+        <rect x="1236" y="236" width="170" height="118" rx="4" fill="#cfd8e6" opacity=".18" stroke="#e8eef8" strokeOpacity=".7" strokeWidth="4" />
+        <rect x="1290" y="290" width="62" height="50" fill="none" stroke="#e8eef8" strokeOpacity=".7" strokeWidth="3" />
+        {/* ball rack + bottle + towel */}
+        <rect x="120" y="640" width="140" height="8" rx="3" fill="#1a1c22" />
+        {[140, 172, 204, 236].map((x) => <circle key={x} cx={x} cy="626" r="15" fill="#b4612a" />)}
+        <rect x="320" y="660" width="16" height="40" rx="5" fill="#3d6a8a" opacity=".85" />
+        <path d="M352 700 Q380 690 412 700 L406 706 Q380 698 356 706Z" fill="#c8c2b6" opacity=".6" />
+      </Layer>
+
+      {/* light cones (one flickers), the shot, the net */}
+      <Layer vb={vb}>
+        <defs>
+          <linearGradient id="gy-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff4dc" stopOpacity=".22" /><stop offset="1" stopColor="#fff4dc" stopOpacity="0" /></linearGradient>
+          <radialGradient id="gy-ball" cx=".35" cy=".35"><stop offset="0" stopColor="#e8894a" /><stop offset="1" stopColor="#8a3e14" /></radialGradient>
+        </defs>
+        {lights.map((x, i) => (
+          <g key={x} className={i === 2 ? "lv-flicker" : undefined}>
+            <polygon points={`${x - 26},70 ${x + 26},70 ${x + 230},700 ${x - 230},700`} fill="url(#gy-cone)" />
+            <line x1={x} y1="0" x2={x} y2="56" stroke="#14161c" strokeWidth="3" />
+            <path d={`M${x - 32} 72 Q${x} 44 ${x + 32} 72Z`} fill="#1a1c22" />
+            <ellipse cx={x} cy="72" rx="26" ry="4" fill="#fff8e6" />
+          </g>
+        ))}
+        {/* net (swishes when the ball drops through) */}
+        <g>
+          <animateTransform attributeName="transform" type="translate" values="0 0;0 0;0 6;0 -2;0 0;0 0" keyTimes="0;0.4;0.45;0.52;0.6;1" dur="5s" repeatCount="indefinite" />
+          <path d="M1290 374 L1300 430 M1306 376 L1310 432 M1322 376 L1320 432 M1338 376 L1330 432 M1354 374 L1342 430 M1300 430 H1342 M1294 400 H1350 M1290 374 L1310 432 M1354 374 L1330 432" stroke="#e8eef8" strokeOpacity=".75" strokeWidth="2" fill="none" />
+        </g>
+        <ellipse cx="1322" cy="372" rx="34" ry="7" fill="none" stroke="#d8582a" strokeWidth="5" />
+        {/* the shooter, in follow-through, seen from his left */}
+        <g transform="translate(420 716) scale(1.32)">
+          <g fill="#07080b">
+            <path d="M-20 -100 L-18 -4 L-6 -4 L-4 -100Z M4 -100 L8 -6 L20 -8 L20 -100Z" />
+            <path d="M-26 -2 Q-12 -8 -4 -2 L-4 2 L-26 2Z M6 -4 Q22 -10 30 -2 L30 2 L6 2Z" />
+            <path d="M-24 -98 L-26 -152 H26 L28 -98 Q2 -92 -24 -98Z" />
+            <path d="M-26 -150 L-30 -206 Q-30 -226 -14 -230 L18 -230 Q32 -226 30 -206 L26 -150Z" />
+            <rect x="-6" y="-246" width="12" height="18" />
+            <circle cx="4" cy="-262" r="15" />
+          </g>
+          {/* shooting arm (far side) up to the flicked wrist; guide arm (near side) peeling away */}
+          <path d="M22 -222 L38 -272 L44 -318" stroke="#07080b" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M44 -318 L56 -324" stroke="#07080b" strokeWidth="9" strokeLinecap="round" fill="none" />
+          <path d="M-22 -220 L-20 -258 L6 -284" stroke="#0a0b10" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M30 -206 L26 -150 L28 -98 M15 -262 A15 15 0 0 0 10 -246 M38 -272 L44 -318 M20 -100 L20 -8" stroke="#fff1d6" strokeOpacity=".38" strokeWidth="1.6" fill="none" />
+        </g>
+        {/* the ball: release, arc, swish, bounce */}
+        <g>
+          <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.04;0.66;0.72;1" dur="5s" repeatCount="indefinite" />
+          <animateMotion dur="5s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0.48;1;1" keyTimes="0;0.4;0.68;1"
+            path="M495 288 Q900 -40 1322 368 L1323 440 Q1330 590 1340 704 Q1370 612 1400 706 Q1420 664 1440 708 L1470 710" />
+          <circle r="15" fill="url(#gy-ball)" />
+          <path d="M-15 0 H15 M0 -15 Q8 0 0 15 M-10 -11 Q-2 0 -10 11" stroke="#3a1a08" strokeWidth="1.4" fill="none" />
+        </g>
+      </Layer>
+      <Particles kind="dust" amount={0.12} area={toArea(vb, 150, 80, 1350, 620)} className="pointer-events-none absolute inset-0 h-full w-full" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.6))]" />
+    </div>
+  );
+}
+
 export function LivingScene({ id }: { id: LivingId }) {
   if (id === "rooftop") return <Rooftop />;
   if (id === "office") return <Office />;
+  if (id === "corner") return <Corner />;
+  if (id === "gym") return <Gym />;
   return <Commit />;
 }
