@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { Keyboard, Brain, Moon, RotateCcw, Mic, Gauge, Waves, Code2, Globe, Download, ArrowRight } from "lucide-react";
+import { Keyboard, Brain, Moon, RotateCcw, Mic, Gauge, Waves, Code2, Globe, Download, ArrowRight, Timer } from "lucide-react";
 import ScrollExpandMedia from "@/components/ui/scroll-expansion-hero";
 import { GlowCard } from "@/components/ui/spotlight-card";
 import { LiveDemo } from "@/components/live-demo";
+import { FocusDemo } from "@/components/focus-demo";
+import { SiteNav } from "@/components/site-nav";
 
 const STEPS = [
   { icon: Keyboard, title: "Type", text: "The music rises.", color: "gold" as const },
@@ -19,7 +21,7 @@ const WHY = [
 
 function Section({ id, label, title, children }: { id?: string; label: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="mx-auto flex w-full max-w-5xl scroll-mt-8 flex-col gap-10 py-20 sm:py-24">
+    <section id={id} className="mx-auto flex w-full max-w-5xl scroll-mt-16 flex-col gap-10 py-20 sm:py-24">
       <header className="flex flex-col items-center gap-3 text-center">
         <span className="font-mono text-xs uppercase tracking-[0.25em] text-sea">{label}</span>
         <h2 className="text-balance font-display text-3xl font-semibold tracking-tight text-fog sm:text-4xl">{title}</h2>
@@ -32,6 +34,7 @@ function Section({ id, label, title, children }: { id?: string; label: string; t
 export default function Home() {
   return (
     <main className="relative isolate">
+      <SiteNav />
       {/* One underwater world for the whole page: the hero's scene, dimmed, stays behind everything,
           getting darker the further you scroll, so the page reads as one dive rather than separate blocks. */}
       <div aria-hidden className="fixed inset-0 -z-10 bg-ink">
@@ -59,7 +62,9 @@ export default function Home() {
               <a href="#get" className="flex items-center gap-2 rounded-full bg-sea px-6 py-3 font-medium text-ink transition hover:brightness-110">
                 Get it free <ArrowRight className="size-4" />
               </a>
-              <Link href="/focus" className="glass rounded-full px-6 py-3 font-medium text-fog">Open the focus room</Link>
+              <Link href="/focus" className="flex items-center gap-2 rounded-full bg-warm px-6 py-3 font-medium text-ink transition hover:brightness-110">
+                <Timer className="size-4" /> Open the focus room
+              </Link>
             </div>
           </section>
 
@@ -68,8 +73,14 @@ export default function Home() {
             <LiveDemo />
           </Section>
 
+          {/* Focus room */}
+          <Section id="focus-room" label="Focus room" title="Set the scene. Start the timer.">
+            <p className="-mt-4 text-center text-mist">Pick a scene and music, run a session, and turn on Flow mode to feel it follow you.</p>
+            <FocusDemo />
+          </Section>
+
           {/* How it works */}
-          <Section label="How it works" title="It follows your hands">
+          <Section id="how" label="How it works" title="It follows your hands">
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {STEPS.map(({ icon: Icon, title, text, color }) => (
                 <GlowCard key={title} glowColor={color} customSize className="min-h-44 w-full">

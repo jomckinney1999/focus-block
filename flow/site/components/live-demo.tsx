@@ -71,6 +71,18 @@ export function LiveDemo() {
     if (!a.running) await a.unlock();
     a.setVolume(0.6);
     setSound(true);
+    window.dispatchEvent(new CustomEvent("undercurrent:audio", { detail: "typing" }));
+  }, []);
+
+  // Only one demo on the page makes sound at a time.
+  useEffect(() => {
+    const other = (e: Event) => {
+      if ((e as CustomEvent).detail === "typing") return;
+      audioRef.current?.setVolume(0);
+      setSound(false);
+    };
+    window.addEventListener("undercurrent:audio", other);
+    return () => window.removeEventListener("undercurrent:audio", other);
   }, []);
 
   // Load the shared engine in the browser, then tick the model.
