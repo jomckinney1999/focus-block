@@ -26,6 +26,8 @@ const TRACKS = [
   { id: 'rain', label: 'Rain', detail: 'Steady rain' },
   { id: 'waves', label: 'Waves', detail: 'Slow ocean swells' },
   { id: 'hearth', label: 'Hearth', detail: 'A crackling fire over a warm hum' },
+  { id: 'closer', label: 'Closer', detail: 'A tight, confident after-hours groove' },
+  { id: 'grind', label: 'Grind', detail: 'Heavy half-time drums and a pulsing bassline, 4 a.m. energy' },
 ];
 
 const STATE_TEXT = {

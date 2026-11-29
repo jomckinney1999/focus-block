@@ -2,7 +2,7 @@
   "name": "undercurrent",
   "displayName": "Undercurrent \u2014 music that follows your flow",
   "description": "Focus music that rises when you type, softens while you think, and lets go when you leave. Tuned from research on music, attention, and how programmers actually work.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "undercurrent",
   "license": "UNLICENSED",
   "engines": {
@@ -99,7 +99,9 @@
             "lofi",
             "rain",
             "waves",
-            "hearth"
+            "hearth",
+            "closer",
+            "grind"
           ],
           "enumDescriptions": [
             "J. S. Bach, Prelude in C major, BWV 846",
@@ -111,7 +113,9 @@
             "Dusky lo-fi beats with vinyl crackle",
             "Steady rain",
             "Slow ocean swells",
-            "A crackling fire over a warm hum"
+            "A crackling fire over a warm hum",
+            "After-hours corner-office groove: tight kick, rim clicks, Rhodes stabs",
+            "4 a.m. training session: heavy half-time drums, pulsing bass, dark pad"
           ],
           "description": "The music to play."
         },
