@@ -4,9 +4,10 @@ import { useState, type ReactNode } from "react";
 import { Check, ImagePlus, Link2, Minus, Plus, Trash2, Video, Wand2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  LIMITS, TEMPLATES, matchTemplate,
-  type BreakMusic, type ClockFont, type ClockSize, type Settings, type Setup,
+  LIMITS, TEMPLATES, VIBES, matchTemplate,
+  type BreakMusic, type ClockFont, type ClockSize, type Fx, type Motion, type Settings, type Setup,
 } from "@/lib/focus-settings";
+import type { ParticleKind } from "@/components/particles";
 import { MAX_BACKGROUNDS, type Look, type SavedBg } from "@/lib/bg-library";
 import type { SceneId } from "@/lib/scenes";
 
@@ -173,11 +174,19 @@ export function TimerPanel({ settings, update, onDuration, setups, onApplySetup,
   );
 }
 
-export function BackgroundPanel({ sceneId, sceneName, library, active, busy, error, onUpload, onUrl, onPick, onRemove, onLook, onClose }: {
+const PARTICLES: Array<[ParticleKind | "none", string]> = [
+  ["none", "None"], ["rain", "Rain"], ["glass", "Rain on glass"], ["snow", "Snow"],
+  ["dust", "Dust in light"], ["fireflies", "Fireflies"], ["embers", "Embers"], ["stars", "Stars"],
+];
+const MOTIONS: Array<[Motion, string]> = [["still", "Still"], ["drift", "Drift"], ["breathe", "Breathe"], ["parallax", "Follow mouse"]];
+
+export function BackgroundPanel({ sceneId, sceneName, library, active, busy, error, fx, onFx, onVibe, onUpload, onUrl, onPick, onRemove, onLook, onClose }: {
   sceneId: SceneId; sceneName: string; library: SavedBg[]; active?: SavedBg; busy: boolean; error: string;
+  fx: Fx; onFx: (p: Partial<Fx>) => void; onVibe: (v: (typeof VIBES)[number]) => void;
   onUpload: (f: File | undefined) => void; onUrl: (url: string) => void; onPick: (id: string) => void;
   onRemove: (id: string) => void; onLook: (look: Look) => void; onClose: () => void;
 }) {
+  const vibeOn = (v: (typeof VIBES)[number]) => Object.entries(v.fx).every(([k, val]) => fx[k as keyof Fx] === val);
   const [url, setUrl] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const tile = (on: boolean) => cn("group relative aspect-video overflow-hidden rounded-lg ring-2 transition", on ? "ring-warm" : "ring-transparent hover:ring-white/40");
@@ -198,6 +207,36 @@ export function BackgroundPanel({ sceneId, sceneName, library, active, busy, err
             <button type="submit" className="rounded-xl bg-white/15 px-3 py-2 hover:bg-white/25" aria-label="Use this link"><Link2 className="size-4" /></button>
           </form>
           {error && <p className="text-xs text-red-300">{error}</p>}
+        </Section>
+
+        <Section title="Bring it to life">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Vibes">
+            {VIBES.map((v) => (
+              <button key={v.id} type="button" aria-pressed={vibeOn(v)} onClick={() => onVibe(v)} className={chip(vibeOn(v))}>{v.name}</button>
+            ))}
+          </div>
+          {active && (
+            <div className="grid gap-2">
+              <span className="text-white/85">Motion</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Motion">
+                {MOTIONS.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={fx.motion === v} onClick={() => onFx({ motion: v })} className={chip(fx.motion === v)}>{name}</button>)}
+              </div>
+            </div>
+          )}
+          <div className="grid gap-2">
+            <span className="text-white/85">Particles</span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Particles">
+              {PARTICLES.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={fx.particles === v} onClick={() => onFx({ particles: v })} className={chip(fx.particles === v)}>{name}</button>)}
+            </div>
+          </div>
+          {fx.particles !== "none" && (
+            <label className="grid gap-1.5">
+              <span className="flex justify-between text-white/85">Amount <span className="tabular-nums text-white/55">{Math.round(fx.amount * 100)}%</span></span>
+              <input type="range" min={0.1} max={1} step={0.05} value={fx.amount} aria-label="Amount" onChange={(e) => onFx({ amount: Number(e.target.value) })} className="accent-[#e2b46a]" />
+            </label>
+          )}
+          <Toggle label="Film grain" checked={fx.grain} onChange={(v) => onFx({ grain: v })} />
+          <Toggle label="Warm light leak" checked={fx.leak} onChange={(v) => onFx({ leak: v })} />
         </Section>
 
         {active && (
