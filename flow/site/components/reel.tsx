@@ -10,6 +10,57 @@ import { cn } from "@/lib/utils";
  * (see scripts in the PR), and can also be watched at /reel.
  */
 
+// ------------------------------------------------------------------ soundtrack (record mode with ?audio)
+
+type ReelWin = Window & {
+  __startReel?: () => void; __reelDone?: boolean; __beat0At?: number; __audioAt?: number; __stopAudio?: () => Promise<string>;
+};
+let reelAudio: FlowAudio | null = null;
+/** A hard cut between tracks (setTrack's 3 s crossfade is too slow for a reel). */
+function cutTo(id: string) {
+  const a = reelAudio as unknown as { track: { stop: (s: number) => void } | null; trackId: string; _startTrack: (id: string, fade: number) => void } | null;
+  if (!a || a.trackId === id) return;
+  a.track?.stop(0.6);
+  a.track = null;
+  a._startTrack(id, 0.4);
+}
+const level = (db: number, ms: number) => { reelAudio?.setLevel(db, ms); };
+
+async function startSoundtrack(w: ReelWin) {
+  await import("@/lib/engine/audio-engine.js");
+  const a = new window.FlowAudio({ volume: 1, track: "waves" });
+  await a.unlock();
+  a.setLevel(-48, 50);
+  const internals = a as unknown as { limiter: AudioNode };
+  const dest = a.ctx!.createMediaStreamDestination();
+  internals.limiter.connect(dest);
+  const rec = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 192_000 });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  await new Promise<void>((r) => { rec.onstart = () => { w.__audioAt = Date.now() / 1000; r(); }; rec.start(250); });
+  w.__stopAudio = () => new Promise((resolve) => {
+    rec.onstop = () => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(",")[1]);
+      fr.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
+    };
+    rec.stop();
+  });
+  reelAudio = a;
+}
+
+/** What plays under each beat. */
+const SOUND: Array<() => void> = [
+  () => { cutTo("waves"); level(0, 2200); },
+  () => { cutTo("noir"); level(0, 300); },
+  () => { cutTo("lofi"); level(0, 300); },
+  () => { cutTo("noir"); level(0, 300); },
+  () => { cutTo("drift"); level(0, 300); },
+  () => { level(-2, 400); },
+  () => { cutTo("prelude"); reelAudio?.setLevel(-14, 50); },
+  () => { level(0, 900); setTimeout(() => level(-48, 2400), 1000); },
+];
+
 const Scene = memo(function Scene({ id }: { id: LivingId }) {
   return <LivingScene id={id} />;
 });
@@ -164,6 +215,9 @@ function FlowBeat() {
   const thinking = n >= CODE.length;
   const [late, setLate] = useState(false);
   useEffect(() => { if (thinking) { const t = setTimeout(() => setLate(true), 700); return () => clearTimeout(t); } }, [thinking]);
+  // The soundtrack does what the product does: up while typing, softer once you stop.
+  useEffect(() => { if (typing) level(0, 1200); }, [typing]);
+  useEffect(() => { if (late) level(-9, 2200); }, [late]);
   return (
     <>
       <div className="reel-push absolute inset-0"><Scene id="commit" /></div>
@@ -230,18 +284,25 @@ export function Reel() {
   const record = useRef(false);
 
   useEffect(() => {
-    record.current = new URLSearchParams(window.location.search).has("record");
+    const q = new URLSearchParams(window.location.search);
+    record.current = q.has("record");
     if (!record.current) { const t = setTimeout(() => setBeat(0), 300); return () => clearTimeout(t); }
-    (window as unknown as { __startReel: () => void }).__startReel = () => setBeat(0);
+    const w = window as ReelWin;
+    w.__startReel = async () => {
+      if (q.has("audio")) await startSoundtrack(w);
+      w.__beat0At = Date.now() / 1000;
+      setBeat(0);
+    };
   }, []);
 
   useEffect(() => {
     if (beat === null) return;
+    SOUND[beat]?.();
     const t = setTimeout(() => {
       setPrev({ i: beat, run });
       if (beat + 1 < BEATS.length) setBeat(beat + 1);
       else if (!record.current) { setBeat(0); setRun((r) => r + 1); }
-      else (window as unknown as { __reelDone: boolean }).__reelDone = true;
+      else (window as ReelWin).__reelDone = true;
     }, BEATS[beat].ms);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run only labels the outgoing beat
