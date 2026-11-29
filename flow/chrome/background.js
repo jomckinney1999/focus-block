@@ -169,6 +169,8 @@ function status() {
       { id: 'rain', name: 'Rain', credit: 'Steady rain' },
       { id: 'waves', name: 'Waves', credit: 'Slow ocean swells' },
       { id: 'hearth', name: 'Hearth', credit: 'A crackling fire over a warm hum' },
+      { id: 'closer', name: 'Closer', credit: 'A tight, confident after-hours groove' },
+      { id: 'grind', name: 'Grind', credit: 'Heavy half-time drums, 4 a.m. energy' },
     ],
   };
 }
