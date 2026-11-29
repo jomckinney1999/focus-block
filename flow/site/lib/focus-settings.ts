@@ -32,6 +32,7 @@ export type Timer = {
 };
 export type Settings = Timer & {
   chime: boolean; breakMusic: BreakMusic;
+  flowMode: boolean; // music follows your typing instead of playing on its own
   clockSize: ClockSize; clockFont: ClockFont; showProgress: boolean;
   dailyGoal: number; // focus sessions a day; 0 = off
   volume: number; source: Source; spotify: string; pauseSpotifyOnBreak: boolean;
@@ -41,7 +42,7 @@ export type Settings = Timer & {
 
 export const DEFAULTS: Settings = {
   focus: 25, short: 5, long: 15, every: 4, autoBreak: true, autoFocus: true,
-  chime: true, breakMusic: "soft",
+  chime: true, breakMusic: "soft", flowMode: false,
   clockSize: "m", clockFont: "display", showProgress: true, dailyGoal: 0,
   volume: 0.6, source: "undercurrent", spotify: "", pauseSpotifyOnBreak: true, bgId: "", fx: {},
 };

@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 import type FlowModelType from "@/lib/engine/flow-model.js";
 import type { FlowState, FlowTransition } from "@/lib/engine";
 
-const MOODS = ["rooftop", "office", "commit", "ocean", "fire"].map((id) => SCENES.find((s) => s.id === id)!);
+const MOODS = ["rooftop", "corner", "gym", "commit", "office", "ocean"].map((id) => SCENES.find((s) => s.id === id)!);
 const LENGTHS = [1, 5, 25];
-const TRACKS = [["noir", "Noir jazz"], ["lofi", "Lo-fi"], ["prelude", "Bach"], ["drift", "Piano"], ["rain", "Rain"], ["waves", "Waves"], ["hearth", "Fire"]] as const;
+const TRACKS = [["noir", "Noir jazz"], ["closer", "Closer"], ["grind", "Grind"], ["lofi", "Lo-fi"], ["prelude", "Bach"], ["drift", "Piano"], ["rain", "Rain"], ["waves", "Waves"]] as const;
 const LABEL: Record<FlowState, string> = { flow: "In flow", soft: "Thinking", resting: "Away", paused: "Paused" };
 const fmt = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));

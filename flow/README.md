@@ -6,7 +6,7 @@
 flow/
 ├── engine/          shared core (plain JS, runs in Node and the browser)
 │   ├── flow-model.js    typing → flow state → target level (pure, clock-injected, tested)
-│   └── audio-engine.js  Web Audio synth: 5 tracks, reverb, dB ramps, suspend on silence
+│   └── audio-engine.js  Web Audio synth: 12 tracks, reverb, dB ramps, suspend on silence
 ├── vscode/          the product: a VS Code extension
 ├── chrome/          Chrome extension (beta): music in any tab + flow shield
 │   ├── extension.js     watches edits/navigation, runs the model, drives the status bar
@@ -38,9 +38,11 @@ All synthesized live, with no audio files, streaming, or licensing:
 - **Brown noise**
 - **Noir**: late-night jazz trio (walking bass, brushes, electric piano, sparse vibraphone)
 - **Lo-fi**: dusky beats with mellow keys and vinyl crackle
+- **Closer**: an after-hours corner-office groove (tight kick and rim clicks, punchy bass, Rhodes stabs)
+- **Grind**: a 4 a.m. training session (heavy half-time drums, a pulsing bassline, a dark pad)
 - **Rain**, **Waves**, **Hearth**: synthesized rain, ocean swells, and a crackling fire
 
-All ten follow the same rules so they don't compete with your thinking: no vocals, slow tempos (under 75 bpm), sparse melody, and matched loudness (about −25 LUFS) so switching never jolts.
+All twelve follow the same rules so they don't compete with your thinking: no vocals, slow tempos (under 75 bpm), sparse melody, and matched loudness (about −25 LUFS) so switching never jolts.
 - Or your own stream: set `undercurrent.customStreamUrl`
 
 ## Try it

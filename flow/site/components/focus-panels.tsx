@@ -12,8 +12,8 @@ import { MAX_BACKGROUNDS, type Look, type SavedBg } from "@/lib/bg-library";
 import type { SceneId } from "@/lib/scenes";
 
 // Positioned by the outer box: .glass sets position: relative, which would override "absolute".
-const panelPos = "absolute bottom-4 left-4 right-4 top-20 z-30 sm:bottom-28 sm:left-auto sm:right-6 sm:w-[380px]";
-const panelBox = "glass flex h-full flex-col overflow-hidden rounded-2xl text-sm text-white";
+export const panelPos = "absolute bottom-4 left-4 right-4 top-20 z-30 sm:bottom-28 sm:left-auto sm:right-6 sm:w-[380px]";
+export const panelBox = "glass flex h-full flex-col overflow-hidden rounded-2xl text-sm text-white";
 const chip = (on: boolean) => cn("rounded-full px-3 py-1", on ? "bg-white text-ink" : "bg-white/10 text-white/80 hover:bg-white/20");
 
 function PanelHead({ title, onClose }: { title: string; onClose: () => void }) {
@@ -131,6 +131,13 @@ export function TimerPanel({ settings, update, onDuration, setups, onApplySetup,
         </Section>
 
         <Section title="Sound">
+          <div className="grid gap-1">
+            <Toggle label="Flow mode: music follows your typing" checked={settings.flowMode} onChange={(v) => update({ flowMode: v })} />
+            <p className="text-xs text-white/55">
+              No autoplay: the music comes in when you type in Notes (N), softens when you pause to think, and fades if you step away.
+              To follow typing in your editor or anywhere on the web, use the VS Code or Chrome extension.
+            </p>
+          </div>
           <Toggle label="Chime between sessions" checked={settings.chime} onChange={(v) => update({ chime: v })} />
           <Choice<BreakMusic> label="Music on breaks" value={settings.breakMusic} onChange={(v) => update({ breakMusic: v })}
             options={[["soft", "Softer"], ["full", "Same"], ["off", "Off"]]} />
@@ -179,6 +186,28 @@ const PARTICLES: Array<[ParticleKind | "none", string]> = [
   ["dust", "Dust in light"], ["fireflies", "Fireflies"], ["embers", "Embers"], ["stars", "Stars"],
 ];
 const MOTIONS: Array<[Motion, string]> = [["still", "Still"], ["drift", "Drift"], ["breathe", "Breathe"], ["parallax", "Follow mouse"]];
+
+export function NotesPanel({ value, onChange, onType, flowOn, onClose }: {
+  value: string; onChange: (v: string) => void; onType: () => void; flowOn: boolean; onClose: () => void;
+}) {
+  return (
+    <div className={panelPos}>
+      <div className={panelBox} role="dialog" aria-label="Notes">
+        <PanelHead title="Notes" onClose={onClose} />
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-5">
+          <label htmlFor="focus-notes" className="sr-only">Notes</label>
+          <textarea id="focus-notes" value={value} autoFocus spellCheck={false}
+            onChange={(e) => { onChange(e.target.value); onType(); }}
+            placeholder={"Plan the session, sketch the code, write the draft…"}
+            className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-black/30 p-3 font-mono text-sm leading-relaxed text-white placeholder:text-white/35 focus:border-white/30 focus:outline-none" />
+          <p className="text-xs text-white/55">
+            {flowOn ? "Flow mode is on: the music follows your typing here." : "Turn on Flow mode in Timer settings and the music will follow your typing here."} Saved on this device.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function BackgroundPanel({ sceneId, sceneName, library, active, busy, error, fx, onFx, onVibe, onUpload, onUrl, onPick, onRemove, onLook, onClose }: {
   sceneId: SceneId; sceneName: string; library: SavedBg[]; active?: SavedBg; busy: boolean; error: string;
