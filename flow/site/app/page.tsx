@@ -4,6 +4,7 @@ import ScrollExpandMedia from "@/components/ui/scroll-expansion-hero";
 import { GlowCard } from "@/components/ui/spotlight-card";
 import { LiveDemo } from "@/components/live-demo";
 import { FocusDemo } from "@/components/focus-demo";
+import { ReelVideo } from "@/components/reel-video";
 import { SiteNav } from "@/components/site-nav";
 
 const STEPS = [
@@ -67,6 +68,12 @@ export default function Home() {
               </Link>
             </div>
           </section>
+
+          {/* The reel: every vibe, tailored to you */}
+          <Section id="vibes" label="Your flow, your way" title="Whatever gets you in flow">
+            <p className="-mt-4 text-center text-mist">Noir rooftops, lo-fi rooms, your own photo in the rain. Your music, your timer. Undercurrent bends to you.</p>
+            <ReelVideo />
+          </Section>
 
           {/* Live demo */}
           <Section id="try" label="Try it" title="Type below and listen">

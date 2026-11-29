@@ -140,3 +140,20 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 @media (prefers-reduced-motion: reduce) {
   .lv *, .fx-drift, .fx-breathe, .fx-grain, .fx-leak { animation: none !important; }
 }
+
+/* ------------------------------------------------------------------ promo reel (/reel → /media/reel.mp4) */
+.reel-in { animation: reel-in .45s cubic-bezier(.2,.7,.2,1) both; }
+.reel-word { animation: reel-word .65s cubic-bezier(.2,.8,.2,1) both; }
+.reel-pop { animation: reel-pop .45s cubic-bezier(.3,1.4,.5,1) both; }
+.reel-push { will-change: transform; animation: reel-push 6s linear both; }
+.reel-flash { opacity: 0; animation: reel-flash .32s ease-out both; }
+.reel-slide { animation: reel-slide .6s cubic-bezier(.2,.8,.2,1) both; }
+.reel-flip { animation: reel-flip .32s cubic-bezier(.2,.8,.2,1) both; }
+.reel-caret { animation: lv-cursor 1s steps(1) infinite; color: #e2b46a; }
+@keyframes reel-in { from { opacity: 0; transform: scale(1.05); } to { opacity: 1; transform: none; } }
+@keyframes reel-word { from { opacity: 0; transform: translateY(45%); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes reel-pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@keyframes reel-push { from { transform: scale(1); } to { transform: scale(1.07); } }
+@keyframes reel-flash { from { opacity: .4; } to { opacity: 0; } }
+@keyframes reel-slide { from { opacity: 0; transform: translateX(60px); } to { opacity: 1; transform: none; } }
+@keyframes reel-flip { from { opacity: 0; transform: translateY(-25%) scale(.92); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
