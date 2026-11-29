@@ -50,6 +50,17 @@ const ScrollExpandMedia = ({
     setMediaFullyExpanded(false);
   }, [mediaType]);
 
+  // Added: the site nav asks the hero to open before jumping to a section below it.
+  useEffect(() => {
+    const expand = () => {
+      setScrollProgress(1);
+      setMediaFullyExpanded(true);
+      setShowContent(true);
+    };
+    window.addEventListener("undercurrent:expand", expand);
+    return () => window.removeEventListener("undercurrent:expand", expand);
+  }, []);
+
   // Added: people who ask for reduced motion start fully expanded, with content visible.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
