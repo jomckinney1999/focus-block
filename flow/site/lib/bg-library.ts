@@ -2,11 +2,15 @@
  * The user's saved backgrounds, kept in this browser only.
  * Files live in IndexedDB; each one's name, thumbnail and look (dim, blur) live in localStorage.
  */
+import { parseYouTube, youTubeThumb } from "@/lib/youtube";
+
 export type Look = { dim: number; blur: number; auto: boolean };
+/** A YouTube background: which video, where to start, and whether to play its sound (and how loud). */
+export type YouTubeBgInfo = { id: string; start: number; audio: boolean; volume: number };
 export type SavedBg = {
   id: string;
   name: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "youtube";
   /** Set for backgrounds added by link; uploads are read from IndexedDB. */
   url?: string;
   thumb?: string;
@@ -14,6 +18,7 @@ export type SavedBg = {
   autoDim: number;
   look: Look;
   added: number;
+  yt?: YouTubeBgInfo;
 };
 
 export const MAX_BACKGROUNDS = 24;
@@ -161,6 +166,29 @@ export async function addUrl(url: string): Promise<{ item: SavedBg; list: SavedB
   return { item, list: addToList(item) };
 }
 
+/** Saves a YouTube link. Its title comes from YouTube's oEmbed when reachable. */
+export async function addYouTube(url: string): Promise<{ item: SavedBg; list: SavedBg[] }> {
+  if (listBackgrounds().length >= MAX_BACKGROUNDS) throw new LibraryFullError();
+  const ref = parseYouTube(url);
+  if (!ref) throw new Error("not a YouTube link");
+  let name = "YouTube video";
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${ref.id}`)}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (r.ok) name = String((await r.json()).title || name).slice(0, 60);
+  } catch { /* no title: keep the default */ }
+  // Video can't be measured from here (another site's pixels), so start a little darker than a picture.
+  const dim = 0.5;
+  const item: SavedBg = {
+    id: newId(), kind: "youtube", url: `https://www.youtube.com/watch?v=${ref.id}${ref.start ? `&t=${ref.start}` : ""}`,
+    thumb: youTubeThumb(ref.id), name, autoDim: dim, look: { dim, blur: 0, auto: true }, added: Date.now(),
+    yt: { id: ref.id, start: ref.start, audio: false, volume: 0.7 },
+  };
+  return { item, list: addToList(item) };
+}
+
 export async function removeBackground(id: string) {
   const list = listBackgrounds().filter((b) => b.id !== id);
   writeList(list);
@@ -168,7 +196,7 @@ export async function removeBackground(id: string) {
   return list;
 }
 
-export function updateBackground(id: string, patch: Partial<Pick<SavedBg, "name" | "look">>) {
+export function updateBackground(id: string, patch: Partial<Pick<SavedBg, "name" | "look" | "yt">>) {
   const list = listBackgrounds().map((b) => (b.id === id ? { ...b, ...patch } : b));
   writeList(list);
   return list;
