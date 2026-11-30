@@ -10,11 +10,13 @@ import {
 import { SceneCanvas } from "@/components/scene-canvas";
 import { LivingScene, type LivingId } from "@/components/living-scene";
 import { Particles } from "@/components/particles";
+import { YouTubeBg } from "@/components/youtube-bg";
+import { parseYouTube } from "@/lib/youtube";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { toSpotifyUri, loadSpotifyApi, type SpotifyController } from "@/lib/spotify";
 import {
-  addFile, addUrl, backgroundSrc, listBackgrounds, migrateLegacy, removeBackground, updateBackground,
-  LibraryFullError, MAX_BACKGROUNDS, type Look, type SavedBg,
+  addFile, addUrl, addYouTube, backgroundSrc, listBackgrounds, migrateLegacy, removeBackground, updateBackground,
+  LibraryFullError, MAX_BACKGROUNDS, type Look, type SavedBg, type YouTubeBgInfo,
 } from "@/lib/bg-library";
 import {
   DEFAULTS, loadSettings, saveSettings, listSetups, addSetup, removeSetup, timerOf, FX_OFF, FX_PICTURE, fxKey,
@@ -162,6 +164,16 @@ export function FocusRoom() {
 
   // The chosen background's file (or link). Only re-read when the choice changes, not when its look does.
   const active = library.find((b) => b.id === settings.bgId);
+  // A YouTube background with its sound on stands in for the music: it plays with the timer,
+  // softer on breaks, quiet when paused, and follows your typing in Flow mode.
+  const ytInfo = active?.kind === "youtube" ? active.yt : undefined;
+  const ytSound = !!ytInfo?.audio;
+  let ytVolume = 0;
+  if (ytInfo && ytSound && running && !muted && !needsTap) {
+    ytVolume = ytInfo.volume;
+    if (phase !== "focus") ytVolume *= settings.breakMusic === "off" ? 0 : settings.breakMusic === "full" ? 1 : 0.4;
+    else if (settings.flowMode) ytVolume *= flowState === "flow" ? 1 : flowState === "soft" ? 0.35 : 0;
+  }
   const activeId = active?.id ?? "";
   const activeUrl = active?.url;
   useEffect(() => {
@@ -188,11 +200,11 @@ export function FocusRoom() {
     if (!a) return;
     // Undercurrent's own music: full in focus, softer on breaks, resting when paused. Silent if Spotify is the source.
     // In Flow mode, focus follows your typing (the flow model's level) instead of playing on its own.
-    const on = settings.source === "undercurrent" && isRunning && track !== "none";
+    const on = settings.source === "undercurrent" && isRunning && track !== "none" && !ytSound;
     const onBreak = settings.breakMusic === "off" ? -48 : settings.breakMusic === "full" ? 0 : -10;
     const focusDb = settings.flowMode ? (modelRef.current?.level() ?? -48) : 0;
     a.setLevel(!on ? -48 : p === "focus" ? focusDb : onBreak, ramp);
-  }, [settings.source, settings.breakMusic, settings.flowMode, track]);
+  }, [settings.source, settings.breakMusic, settings.flowMode, track, ytSound]);
 
   const spotifyFollow = useCallback((p: Phase, isRunning: boolean) => {
     const c = spotifyRef.current;
@@ -482,7 +494,7 @@ export function FocusRoom() {
   useEffect(() => {
     level(phase, running, 1500);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what's playing (or how) changes
-  }, [track, settings.flowMode]);
+  }, [track, settings.flowMode, ytSound]);
 
   // ------------------------------------------------------------------ flow mode: the music follows your typing
 
@@ -490,7 +502,7 @@ export function FocusRoom() {
     if (!tr) return;
     setFlowState(tr.state);
     const a = audioRef.current;
-    if (a && running && phase === "focus" && settings.source === "undercurrent" && track !== "none") a.setLevel(tr.db, tr.rampMs, tr.fromDb);
+    if (a && running && phase === "focus" && settings.source === "undercurrent" && track !== "none" && !ytSound) a.setLevel(tr.db, tr.rampMs, tr.fromDb);
   };
   const applyRef = useRef(applyFlow);
   useEffect(() => { applyRef.current = applyFlow; });
@@ -558,7 +570,9 @@ export function FocusRoom() {
     addBackground(() => addFile(file, file.name), "Couldn't save that file. It may be too big for this browser's storage.");
   };
   const chooseBgUrl = (url: string) => {
-    if (!/^https:\/\//i.test(url)) { setBgError("Use an https:// link to an image or video file."); return; }
+    if (parseYouTube(url)) { addBackground(() => addYouTube(url), "Couldn't save that YouTube link."); return; }
+    if (/youtu\.?be/i.test(url)) { setBgError("That doesn't look like a YouTube video link. Copy it from the Share button and try again."); return; }
+    if (!/^https:\/\//i.test(url)) { setBgError("Use a YouTube link, or an https:// link to an image or video file."); return; }
     addBackground(() => addUrl(url), "Couldn't save that link.");
   };
   const pickBg = (id: string) => { setBgError(""); update({ bgId: id }); };
@@ -567,6 +581,7 @@ export function FocusRoom() {
     if (settings.bgId === id) update({ bgId: "" });
   };
   const setLook = (look: Look) => { if (active) setLibrary(updateBackground(active.id, { look })); };
+  const setYouTube = (p: Partial<YouTubeBgInfo>) => { if (active?.yt) setLibrary(updateBackground(active.id, { yt: { ...active.yt, ...p } })); };
 
   // What brings the current background to life (motion, particles, film), remembered per background.
   const fxK = scene === null ? "" : fxKey(active ? active.id : "", SCENES[scene].id);
@@ -623,9 +638,11 @@ export function FocusRoom() {
   // (Re-subscribing on every render left gaps while the timer re-rendered 4×/s, so keys could be lost.)
   const onKey = useEffectEvent((e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) {
-        if (e.key === "Escape") el.blur();
-        return;
+      const inField = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      if (inField) {
+        // Esc in a field leaves it and closes its panel (never the room); every other key belongs to the field.
+        if (e.key !== "Escape") return;
+        el.blur();
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -634,7 +651,7 @@ export function FocusRoom() {
         if (document.fullscreenElement) return;
         if (help) setHelp(false);
         else if (panel) setPanel(null);
-        else if (new URLSearchParams(window.location.search).get("mood")) leave();
+        else if (!inField && new URLSearchParams(window.location.search).get("mood")) leave();
         return;
       }
       if (/^[1-9]$/.test(key)) {
@@ -806,6 +823,9 @@ export function FocusRoom() {
         // eslint-disable-next-line @next/next/no-img-element -- user-supplied file or URL, not in next.config remotePatterns
         <img src={bgSrc} alt="" style={blurStyle} className={cn("absolute inset-0 h-full w-full object-cover", motionClass)} onError={() => setBgError("That background couldn't be loaded.")} />
       )}
+      {custom && active.kind === "youtube" && active.yt && (
+        <YouTubeBg id={active.yt.id} start={active.yt.start} volume={ytVolume} onError={setBgError} style={blurStyle} className={motionClass} />
+      )}
       {custom && active.kind === "video" && (
         <video src={bgSrc} style={blurStyle} autoPlay muted loop playsInline className={cn("absolute inset-0 h-full w-full object-cover", motionClass)} onError={() => setBgError("That background couldn't be loaded.")} />
       )}
@@ -923,7 +943,7 @@ export function FocusRoom() {
       )}
       {panel === "background" && (
         <BackgroundPanel sceneId={s.id} sceneName={s.name} library={library} active={active} busy={bgBusy} error={bgError} fx={fx} onFx={setFx} onVibe={applyVibe}
-          onUpload={chooseBgFile} onUrl={chooseBgUrl} onPick={pickBg} onRemove={removeBg} onLook={setLook} onClose={() => setPanel(null)} />
+          onUpload={chooseBgFile} onUrl={chooseBgUrl} onPick={pickBg} onRemove={removeBg} onLook={setLook} onYouTube={setYouTube} running={running} onClose={() => setPanel(null)} />
       )}
 
       {needsTap && (

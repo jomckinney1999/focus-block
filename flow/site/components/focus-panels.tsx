@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, ImagePlus, Link2, Minus, Plus, Trash2, Video, Wand2, X } from "lucide-react";
+import { Check, ImagePlus, Link2, Minus, Plus, Play, Trash2, Video, Wand2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   LIMITS, TEMPLATES, VIBES, matchTemplate,
   type BreakMusic, type ClockFont, type ClockSize, type Fx, type Motion, type Settings, type Setup,
 } from "@/lib/focus-settings";
 import type { ParticleKind } from "@/components/particles";
-import { MAX_BACKGROUNDS, type Look, type SavedBg } from "@/lib/bg-library";
+import { MAX_BACKGROUNDS, type Look, type SavedBg, type YouTubeBgInfo } from "@/lib/bg-library";
 import type { SceneId } from "@/lib/scenes";
 
 // Positioned by the outer box: .glass sets position: relative, which would override "absolute".
@@ -209,11 +209,12 @@ export function NotesPanel({ value, onChange, onType, flowOn, onClose }: {
   );
 }
 
-export function BackgroundPanel({ sceneId, sceneName, library, active, busy, error, fx, onFx, onVibe, onUpload, onUrl, onPick, onRemove, onLook, onClose }: {
+export function BackgroundPanel({ sceneId, sceneName, library, active, busy, error, fx, onFx, onVibe, onUpload, onUrl, onPick, onRemove, onLook, onYouTube, running, onClose }: {
   sceneId: SceneId; sceneName: string; library: SavedBg[]; active?: SavedBg; busy: boolean; error: string;
   fx: Fx; onFx: (p: Partial<Fx>) => void; onVibe: (v: (typeof VIBES)[number]) => void;
   onUpload: (f: File | undefined) => void; onUrl: (url: string) => void; onPick: (id: string) => void;
-  onRemove: (id: string) => void; onLook: (look: Look) => void; onClose: () => void;
+  onRemove: (id: string) => void; onLook: (look: Look) => void;
+  onYouTube: (p: Partial<YouTubeBgInfo>) => void; running: boolean; onClose: () => void;
 }) {
   const vibeOn = (v: (typeof VIBES)[number]) => Object.entries(v.fx).every(([k, val]) => fx[k as keyof Fx] === val);
   const [url, setUrl] = useState("");
@@ -230,13 +231,31 @@ export function BackgroundPanel({ sceneId, sceneName, library, active, busy, err
           </label>
           <input id="bg-file" type="file" accept="image/*,video/*" className="sr-only" onChange={(e) => { onUpload(e.target.files?.[0]); e.target.value = ""; }} />
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onUrl(url.trim()); setUrl(""); }}>
-            <label htmlFor="bg-url" className="sr-only">Image or video link</label>
-            <input id="bg-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…or paste an https:// link"
+            <label htmlFor="bg-url" className="sr-only">Image, video or YouTube link</label>
+            <input id="bg-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="…or paste a YouTube or image link"
               className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none" />
             <button type="submit" className="rounded-xl bg-white/15 px-3 py-2 hover:bg-white/25" aria-label="Use this link"><Link2 className="size-4" /></button>
           </form>
           {error && <p className="text-xs text-red-300">{error}</p>}
         </Section>
+
+        {active?.kind === "youtube" && active.yt && (
+          <Section title="YouTube">
+            <Toggle label="Play its sound" checked={active.yt.audio} onChange={(v) => onYouTube({ audio: v })} />
+            {active.yt.audio && (
+              <label className="grid gap-1.5">
+                <span className="flex justify-between text-white/85">Video volume <span className="tabular-nums text-white/55">{Math.round(active.yt.volume * 100)}%</span></span>
+                <input type="range" min={0.05} max={1} step={0.05} value={active.yt.volume} aria-label="Video volume"
+                  onChange={(e) => onYouTube({ volume: Number(e.target.value) })} className="accent-[#e2b46a]" />
+              </label>
+            )}
+            <p className="-mt-1 text-xs text-white/55">
+              {active.yt.audio
+                ? `Undercurrent's music steps aside while the video's sound is on. It plays with the timer${running ? "" : ": press Start to hear it"}, and goes quiet when you pause.`
+                : "Plays silently behind the timer. Turn on its sound for commentary, a talk or a speech."}
+            </p>
+          </Section>
+        )}
 
         <Section title="Bring it to life">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Vibes">
@@ -301,12 +320,15 @@ export function BackgroundPanel({ sceneId, sceneName, library, active, busy, err
               <div key={b.id} className={tile(active?.id === b.id)}>
                 <button type="button" onClick={() => onPick(b.id)} aria-label={`Use ${b.name}`} aria-pressed={active?.id === b.id} className="absolute inset-0">
                   {b.thumb || (b.kind === "image" && b.url) ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- user thumbnail (data URL or their link)
+                    // eslint-disable-next-line @next/next/no-img-element -- user thumbnail (data URL, YouTube's, or their link)
                     <img src={b.thumb || b.url} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <span className="flex h-full w-full items-center justify-center bg-white/10"><Video className="size-5 text-white/60" /></span>
                   )}
                   <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1 pt-3 text-left text-[11px]">{b.name}</span>
+                  {b.kind === "youtube" && (
+                    <span className="absolute left-1 top-1 flex items-center rounded bg-[#ff0033] px-1 py-0.5" aria-label="YouTube"><Play className="size-2.5 fill-white text-white" /></span>
+                  )}
                 </button>
                 {confirm === b.id ? (
                   <button type="button" onClick={() => { onRemove(b.id); setConfirm(null); }} onBlur={() => setConfirm(null)} autoFocus
